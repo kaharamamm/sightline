@@ -132,14 +132,19 @@ def findings(store: Store, team_id: str, map_name: str) -> dict:
                     text += (f" Other teams use {CAT_WORD[cats[0]]} from there in "
                              f"{_pct(st['league_share'], 1)}% of their {side_word} rounds.")
                 cand.append({
-                    "kind": "setup", "side": side, "strength": 0.5 * st["share"] + max(0.0, lift),
+                    # placeable sentinel utility is what coaches (and the brief) look at first
+                    "kind": "setup", "side": side,
+                    "strength": 0.5 * st["share"] + max(0.0, lift) + (0.2 if cats[0] == "placeable" else 0.0),
                     "title": f"{names} {where} on {side_word}",
                     "text": text, "n": st["rounds"], "of": s["rounds"], "lift": lift,
                     "counter": COUNTER_BY_CATEGORY[cats[0]],
                     "points": [[st["x"], st["y"]]], "aim": st["aim"], "side_view": side, "cats": cats[0],
                 })
         cand.sort(key=lambda f: -f["strength"])
-        out.extend(cand[:2])
+        # keep the side's best placeable setup (if one qualifies), then the strongest other one
+        pick = [f for f in cand if f["cats"] == "placeable"][:1]
+        pick += [f for f in cand if f not in pick][: 2 - len(pick)]
+        out.extend(pick)
 
     # ---- 3. Operator
     for side in ("defender", "attacker"):
