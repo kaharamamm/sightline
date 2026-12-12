@@ -8,8 +8,8 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from ..analysis import abilities
-from ..analysis.findings import findings
-from ..analysis.operator import operator
+from ..analysis.findings import _sites, findings
+from ..analysis.operator import operator, spawns
 from ..analysis.setups import WINDOWS, setups
 from ..analysis.store import ROUND_TYPES, Store
 
@@ -88,21 +88,27 @@ def create_app(index: Path) -> FastAPI:
         o = store.outline(map_name)
         if not o:
             raise HTTPException(404, "no outline for this map yet: run `sightline build`")
+        o = dict(o)
+        o["sites"] = cached(_sites, map_name)
+        if not o.get("spawns"):
+            o["spawns"] = {k: list(v) for k, v in cached(spawns, map_name).items()}
         return o
 
     @app.get("/api/setups")
     def api_setups(team: str, map: str, side: str = "defender", window: str = "setup",
                    cats: str = "placeable", round_type: str | None = None, patch: str | None = None,
-                   agent: str | None = None, player: str | None = None, baseline: bool = True):
+                   agent: str | None = None, player: str | None = None, baseline: bool = True,
+                   last: int | None = None):
         res = dict(cached(setups, team, map, side, window, tuple(c for c in cats.split(",") if c),
-                          round_type or None, patch or None, agent or None, player or None, None, 12, baseline))
+                          round_type or None, patch or None, agent or None, player or None, None, 12, baseline,
+                          last or None))
         res["team"] = team_name(team)
         return res
 
     @app.get("/api/operator")
     def api_operator(team: str, map: str, side: str = "defender", weapon: str = "operator",
-                     round_type: str | None = None, patch: str | None = None):
-        res = dict(cached(operator, team, map, side, weapon, round_type or None, patch or None))
+                     round_type: str | None = None, patch: str | None = None, last: int | None = None):
+        res = dict(cached(operator, team, map, side, weapon, round_type or None, patch or None, None, last or None))
         res["team"] = team_name(team)
         return res
 
@@ -111,6 +117,34 @@ def create_app(index: Path) -> FastAPI:
         res = dict(cached(findings, team, map))
         res["team"] = team_name(team)
         return res
+
+    @app.get("/api/round")
+    def api_round(game: str, round: int):
+        """Everything needed to replay one round on the map."""
+        g = store.q("SELECT game_id, map, team1, team2, started_at, series_id, game_number FROM games WHERE game_id = ?", [game])
+        if not g:
+            raise HTTPException(404, "unknown game")
+        teams = store.q("SELECT team_id, team, side, won, loadout, op_holders FROM rounds WHERE game_id = ? AND round = ?",
+                        [game, round])
+        if not teams:
+            raise HTTPException(404, "unknown round")
+        players = store.q("SELECT player_id AS id, name, team_id, agent FROM players WHERE game_id = ?", [game])
+        pos = store.con.execute("""
+            SELECT player_id, round(t, 2), round(x), round(y) FROM positions
+            WHERE game_id = ? AND round = ? AND t IS NOT NULL ORDER BY t""", [game, round]).fetchall()
+        track: dict = {}
+        for pid, t, x, y in pos:
+            track.setdefault(pid, []).append([t, x, y])
+        casts = store.q("""SELECT t, player, ability, round(x) AS x, round(y) AS y, dx, dy FROM casts
+                           WHERE game_id = ? AND round = ? AND t IS NOT NULL ORDER BY t""", [game, round])
+        for c in casts:
+            c["name"] = abilities.name(c["ability"])
+            c["category"] = abilities.category(c["ability"])
+        kills = store.q("""SELECT t, killer, victim, weapon, kx, ky, vx, vy FROM kills
+                           WHERE game_id = ? AND round = ? ORDER BY t""", [game, round])
+        plant = store.q("SELECT t, x, y, player FROM plants WHERE game_id = ? AND round = ?", [game, round])
+        return {"game": g[0], "round": round, "teams": teams, "players": players, "tracks": track,
+                "casts": casts, "kills": kills, "plant": plant[0] if plant else None}
 
     @app.get("/")
     def index_page():

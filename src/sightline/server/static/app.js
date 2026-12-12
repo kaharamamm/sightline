@@ -44,12 +44,21 @@ function frameOf(o) {
   const A = deg => (-(deg + ((f.rot || 0) * 180) / Math.PI) * Math.PI) / 180;
   return { bb: [x0, y0, x1, y1], P, A, unit: Math.max(x1 - x0, y1 - y0) / 1000 };
 }
+function placeLabels(o, paper) {
+  const F = o._f || (o._f = frameOf(o));
+  const u = F.unit, ink = paper ? "#7A7F82" : "#5E6B75";
+  const sites = (o.sites || []).map(s => { const [x, y] = F.P(s.x, s.y);
+    return `<text x="${x}" y="${y + 26 * u}" text-anchor="middle" font-family="IBM Plex Sans, system-ui, sans-serif" font-size="${78 * u}" font-weight="700" fill="${ink}" fill-opacity=".55">${s.id}</text>`; }).join("");
+  const sp = Object.entries(o.spawns || {}).map(([side, p]) => { const [x, y] = F.P(p[0], p[1]);
+    return `<text x="${x}" y="${y + 9 * u}" text-anchor="middle" ${MONO} font-size="${26 * u}" letter-spacing="${3 * u}" fill="${ink}">${side === "attacker" ? "ATK" : "DEF"}</text>`; }).join("");
+  return sites + sp;
+}
 function mapSVG(o, layers = "", { paper = false, pad = 26 } = {}) {
   const F = o._f || (o._f = frameOf(o));
   const [x0, y0, x1, y1] = F.bb;
   return `<svg viewBox="${x0 - pad} ${y0 - pad} ${x1 - x0 + 2 * pad} ${y1 - y0 + 2 * pad}" xmlns="http://www.w3.org/2000/svg">
     <path d="${o.paths.join(" ")}" fill="${paper ? "#E4DFD4" : "var(--map-fill)"}" fill-rule="evenodd" stroke="${paper ? "#9AA0A3" : "var(--map-edge)"}" stroke-width="${2.2 * F.unit}" stroke-linejoin="round"/>
-    ${layers}</svg>`;
+    ${placeLabels(o, paper)}${layers}</svg>`;
 }
 const MONO = `font-family="IBM Plex Mono, ui-monospace, monospace"`;
 
@@ -121,6 +130,10 @@ function roundSelect() {
   const o = [["", "All buys"], ["pistol", "Pistol"], ["eco", "Eco"], ["half", "Half buy"], ["full", "Full buy"]];
   return `<select data-k="round_type">${o.map(([v, l]) => `<option value="${v}" ${state.round_type === v ? "selected" : ""}>${l}</option>`).join("")}</select>`;
 }
+function lastSelect() {
+  const o = [["", "All maps"], ["10", "Last 10 maps"], ["5", "Last 5 maps"], ["3", "Last 3 maps"]];
+  return `<select data-k="last">${o.map(([v, l]) => `<option value="${v}" ${String(state.last || "") === v ? "selected" : ""}>${l}</option>`).join("")}</select>`;
+}
 function bindControls(root) {
   root.querySelectorAll(".seg span[data-k]").forEach(el => el.onclick = () => setState({ [el.dataset.k]: el.dataset.v, sel: 0 }));
   root.querySelectorAll("select[data-k]").forEach(el => el.onchange = () => setState({ [el.dataset.k]: el.value, sel: 0 }));
@@ -184,7 +197,7 @@ async function viewUtil(main) {
   if (!state.map && pool.maps.length) state.map = pool.maps[0].map;
   const [o, s, flt] = await Promise.all([
     api(`/api/outline/${state.map}`),
-    api("/api/setups", { team: state.team, map: state.map, side: state.side, window: state.window, cats: state.cats, round_type: state.round_type, player: state.player }),
+    api("/api/setups", { team: state.team, map: state.map, side: state.side, window: state.window, cats: state.cats, round_type: state.round_type, player: state.player, last: state.last }),
     api("/api/filters", { team: state.team, map: state.map }),
   ]);
   const col = accent();
@@ -195,7 +208,7 @@ async function viewUtil(main) {
   const rows = list.map((x, i) => `<div class="row click ${x === sel ? "sel" : ""}" data-i="${i}"><div><div class="nm">${i + 1} · ${esc(x.abilities.filter(a => a.rounds >= 0.3 * x.abilities[0].rounds).slice(0, 2).map(a => a.name).join(" + "))}</div><div class="sub">${esc(x.players.slice(0, 2).map(p => p.name).join(", "))} ${liftTag(x)}</div></div>${chip(x.rounds, s.rounds, isUs() ? "self" : "opp")}</div>`).join("");
   let detail = "";
   if (sel) {
-    const refs = sel.refs.map(r => `<div class="row"><span>${fmtDate(r.date)} · vs ${esc(r.opponent)} · map ${r.game} · R${r.round}</span><span class="ev">${r.t == null ? "buy" : (r.t < 0 ? "buy" : Math.round(r.t) + " s")} · ${r.won ? "won" : "lost"}</span></div>`).join("");
+    const refs = sel.refs.map(r => `<div class="row click" data-game="${r.game_id}" data-round="${r.round}" title="Watch this round"><span>${fmtDate(r.date)} · vs ${esc(r.opponent)} · map ${r.game} · R${r.round}</span><span class="ev">${r.t == null ? "buy" : (r.t < 0 ? "buy" : Math.round(r.t) + " s")} · ${r.won ? "won" : "lost"}</span></div>`).join("");
     const league = sel.league_share != null ? `<div class="row"><span class="sub">Other teams, same spot</span><span class="ev"><b>${pct(sel.league_share, 1)}%</b> of ${sel.league_rounds} rounds</span></div>` : "";
     detail = `<div class="pane"><h4>Spot ${list.indexOf(sel) + 1} · evidence</h4>
       <div class="ev" style="margin-bottom:6px"><b>${sel.rounds}</b> of <b>${s.rounds}</b> ${sideLabel} rounds · ${pct(sel.rounds, s.rounds)}% · ${s.maps} maps</div>
@@ -210,13 +223,14 @@ async function viewUtil(main) {
   main.innerHTML = `<div class="bar"><span class="title">Utility</span>${mapSelect(pool)}${seg("side", SIDES, isUs() ? "self" : "")}
       ${seg("window", [["setup", "Buy phase + 0–15 s"], ["early", "15–40 s"], ["late", "40 s +"], ["postplant", "Post-plant"]], isUs() ? "self" : "")}
       ${seg("cats", [["placeable", "Placeables"], ["recon", "Recon"], ["smoke", "Smokes"], ["stall", "Stall"], ["flash", "Flashes"]], isUs() ? "self" : "")}
-      ${roundSelect()}${players}</div>
+      ${roundSelect()}${lastSelect()}${players}</div>
     <div class="work"><div class="mapbox">${empty || mapSVG(o, setupLayer(o, list, col, list.indexOf(sel)))}
       <div class="legend" style="position:absolute;left:16px;top:12px">ring = share of ${sideLabel} rounds · tick = aim · dashed = under 4 rounds</div></div>
     <div class="side"><div class="pane"><h4>Repeated setups · ${cap(state.map)} ${sideLabel}</h4>${rows || '<div class="sub">none</div>'}
       <div class="ev" style="margin-top:8px">${s.casts} casts in ${s.rounds} rounds · ${fmtDate(s.first)} – ${fmtDate(s.last)}</div></div>${detail}</div></div>`;
   bindControls(main);
   main.querySelectorAll("[data-i]").forEach(el => el.onclick = () => setState({ sel: +el.dataset.i }));
+  main.querySelectorAll("[data-game]").forEach(el => el.onclick = () => openRound(el.dataset.game, +el.dataset.round));
   const tip = $("#tip");
   main.querySelectorAll(".ring").forEach(el => {
     const x = list[+el.dataset.i];
@@ -229,7 +243,7 @@ async function viewUtil(main) {
 async function viewOp(main) {
   const pool = await api("/api/pool", { team: state.team });
   if (!state.map && pool.maps.length) state.map = pool.maps[0].map;
-  const [o, op] = await Promise.all([api(`/api/outline/${state.map}`), api("/api/operator", { team: state.team, map: state.map, side: state.side, round_type: state.round_type })]);
+  const [o, op] = await Promise.all([api(`/api/outline/${state.map}`), api("/api/operator", { team: state.team, map: state.map, side: state.side, round_type: state.round_type, last: state.last })]);
   const col = accent();
   const sideLabel = state.side === "defender" ? "defence" : "attack";
   const all = Object.values(op.holds).flatMap(w => w.holds);
@@ -241,7 +255,7 @@ async function viewOp(main) {
     return `<div class="row"><span class="sub">${cap(t)} rounds</span><span class="ev"><b>${v.with}</b>/${v.of} · ${pct(v.with, v.of)}%</span></div>`; }).join("");
   const fw = f => f == null ? "" : f >= 0.45 ? "forward" : f >= 0.25 ? "mid" : "back";
   const early = (op.holds["0-20"] || { holds: [] }).holds.slice(0, 4).map((h, i) => `<div class="row"><span class="nm">Hold ${i + 1} <span class="sub">· ${fw(h.forward)}</span></span>${chip(h.rounds, op.rounds_with, isUs() ? "self" : "opp")}</div>`).join("");
-  main.innerHTML = `<div class="bar"><span class="title">Operator</span>${mapSelect(pool)}${seg("side", SIDES, isUs() ? "self" : "")}${roundSelect()}<span class="sp"></span>
+  main.innerHTML = `<div class="bar"><span class="title">Operator</span>${mapSelect(pool)}${seg("side", SIDES, isUs() ? "self" : "")}${roundSelect()}${lastSelect()}<span class="sp"></span>
       <span class="ev">${op.rounds} ${sideLabel} rounds</span></div>
     <div class="work"><div class="minis">${mini("0-20", "0–20 s")}${mini("20-40", "20–40 s")}${mini("40+", "40 s +")}
       <div class="mini"><div class="k">Operator kills · ${op.kills.length}</div>${mapSVG(o, killLayer(o, op.kills, col))}</div></div>
@@ -288,7 +302,7 @@ async function viewFind(main) {
       <div class="ev" style="margin-top:6px"><b>${f.n}</b> of <b>${f.of}</b>${thin}</div>
       <div class="c"><b>${label}:</b> ${esc(f.counter)}</div></div>${vis}</div>`;
   }).join("");
-  const sites = fd.sites.length ? `sites ${fd.sites.map(s => s.id).join(", ")} estimated from plant spots, west to east` : "";
+  const sites = fd.sites.length ? `sites ${fd.sites.map(s => s.id).join(", ")} estimated from plant spots, lettered left to right` : "";
   main.innerHTML = `<div class="bar"><span class="title">${self ? "Self-scout findings" : "Findings"} · ${esc(pool.team)}</span>${mapSelect(pool)}<span class="sp"></span>
       <span class="ev">${esc(sites)}</span><span class="btn" id="tocard">Print card</span></div>
     <div style="display:flex;flex-direction:column;gap:12px;max-width:1100px">${cards || '<div class="empty">Not enough rounds on this map for findings.</div>'}</div>`;
@@ -324,6 +338,118 @@ async function viewCard(main) {
     </div>`;
   bindControls(main);
   main.querySelector("#doprint").onclick = () => window.print();
+}
+
+/* ---------------- round viewer ---------------- */
+let viewer = null;
+function closeRound() {
+  if (!viewer) return;
+  cancelAnimationFrame(viewer.raf);
+  viewer.el.remove();
+  document.removeEventListener("keydown", viewer.key);
+  viewer = null;
+}
+async function openRound(game, round) {
+  closeRound();
+  const r = await api("/api/round", { game, round });
+  const o = await api(`/api/outline/${r.game.map}`);
+  const F = o._f || (o._f = frameOf(o));
+  const u = F.unit;
+  const mine = r.teams.find(t => t.team_id === state.team) || r.teams[0];
+  const other = r.teams.find(t => t !== mine) || {};
+  const col = accent(), grey = "#9AA6AF";
+  const pl = Object.fromEntries(r.players.map(p => [p.id, p]));
+  const colorOf = pid => ((pl[pid] || {}).team_id === mine.team_id ? col : grey);
+  const tracks = Object.entries(r.tracks);
+  const deaths = Object.fromEntries(r.kills.map(k => [k.victim, k]));
+  let t0 = Math.max(-20, Math.min(...tracks.map(([, tr]) => tr[0][0])));
+  const t1 = Math.max(...tracks.map(([, tr]) => tr[tr.length - 1][0]));
+  const at = (tr, t) => {
+    if (t <= tr[0][0]) return tr[0];
+    for (let i = 1; i < tr.length; i++) if (tr[i][0] >= t) {
+      const a = tr[i - 1], b = tr[i], f = (t - a[0]) / Math.max(1e-6, b[0] - a[0]);
+      return [t, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
+    }
+    return tr[tr.length - 1];
+  };
+  const fmt = t => (t < 0 ? `buy ${Math.round(-t)} s left` : `${t.toFixed(0)} s`);
+  const events = [
+    ...r.casts.map(c => ({ t: c.t, html: `<b style="color:${colorOf(c.player)}">${esc((pl[c.player] || {}).name)}</b> ${esc(c.name)}` })),
+    ...r.kills.map(k => ({ t: k.t, html: `<b style="color:${colorOf(k.killer)}">${esc((pl[k.killer] || {}).name)}</b> killed <b style="color:${colorOf(k.victim)}">${esc((pl[k.victim] || {}).name)}</b> <span class="ev">${esc(k.weapon || "")}</span>` })),
+    ...(r.plant ? [{ t: r.plant.t, html: "<b>Spike planted</b>" }] : []),
+  ].filter(e => e.t != null).sort((a, b) => a.t - b.t);
+  const roster = tm => r.players.filter(p => p.team_id === tm.team_id).map(p => `<div class="row"><span><b style="color:${colorOf(p.id)}">●</b> ${esc(p.name)}</span><span class="ev">${cap(p.agent || "")}${(tm.op_holders || []).includes(p.id) ? " · Operator" : ""}</span></div>`).join("");
+  const el = document.createElement("div");
+  el.className = "viewer";
+  el.innerHTML = `<div class="vbox">
+    <div class="bar"><span class="title">${esc(mine.team)} vs ${esc(other.team || "")} · ${cap(r.game.map)} · round ${r.round}</span>
+      <span class="ev">${fmtDate(r.game.started_at)} · map ${r.game.game_number} · ${esc(mine.team)} ${mine.side === "defender" ? "defending" : "attacking"} · ${mine.won ? "won" : "lost"}</span><span class="sp"></span><span class="btn" id="vclose">Close</span></div>
+    <div class="vbody"><div class="mapbox" id="vmap">${mapSVG(o, '<g id="dyn"></g>')}</div>
+      <div class="side"><div class="pane"><h4>${esc(mine.team)}</h4>${roster(mine)}</div><div class="pane"><h4>${esc(other.team || "")}</h4>${roster(other)}</div>
+      <div class="pane"><h4>Events</h4><div class="refs" id="vev">${events.map((e, i) => `<div class="row click" data-t="${e.t}"><span>${e.html}</span><span class="ev">${fmt(e.t)}</span></div>`).join("")}</div></div></div></div>
+    <div class="vctl"><span class="btn" id="vplay">Pause</span><input type="range" id="vslider" min="${t0}" max="${t1}" step="0.1" value="${t0}"><span class="ev" id="vtime"></span>
+      <div class="seg" id="vspeed"><span data-s="1">1×</span><span data-s="2" class="on">2×</span><span data-s="4">4×</span></div></div></div>`;
+  document.body.appendChild(el);
+  const dyn = el.querySelector("#dyn"), slider = el.querySelector("#vslider"), tlab = el.querySelector("#vtime");
+  const state2 = { t: t0, playing: true, speed: 2, last: performance.now() };
+  function draw(t) {
+    let g = "";
+    if (r.plant && t >= r.plant.t) { const [x, y] = F.P(r.plant.x, r.plant.y); g += `<rect x="${x - 16 * u}" y="${y - 16 * u}" width="${32 * u}" height="${32 * u}" fill="#E4E9ED" transform="rotate(45 ${x} ${y})"/>`; }
+    for (const c of r.casts) if (c.t <= t && t < c.t + 4) {
+      const [x, y] = F.P(c.x, c.y), cc = colorOf(c.player);
+      let tick = "";
+      if (c.dx != null) { const a = F.A((Math.atan2(c.dy, c.dx) * 180) / Math.PI); tick = `<line x1="${x}" y1="${y}" x2="${x + Math.cos(a) * 60 * u}" y2="${y + Math.sin(a) * 60 * u}" stroke="${cc}" stroke-width="${3 * u}"/>`; }
+      g += `${tick}<rect x="${x - 9 * u}" y="${y - 9 * u}" width="${18 * u}" height="${18 * u}" fill="none" stroke="${cc}" stroke-width="${3 * u}" transform="rotate(45 ${x} ${y})"/><text x="${x + 16 * u}" y="${y - 12 * u}" ${MONO} font-size="${17 * u}" fill="${cc}">${esc(c.name)}</text>`;
+    }
+    for (const k of r.kills) if (k.t <= t && t < k.t + 1.5 && k.kx != null && k.vx != null) {
+      const [ax, ay] = F.P(k.kx, k.ky), [bx, by] = F.P(k.vx, k.vy);
+      g += `<line x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}" stroke="#E4E9ED" stroke-opacity=".6" stroke-width="${2 * u}" stroke-dasharray="${6 * u} ${5 * u}"/>`;
+    }
+    for (const [pid, tr] of tracks) {
+      const d = deaths[pid], cc = colorOf(pid);
+      if (d && t >= d.t) {
+        const p = d.vx != null ? [d.vx, d.vy] : at(tr, d.t).slice(1);
+        const [x, y] = F.P(p[0], p[1]), w = 10 * u;
+        g += `<path d="M${x - w},${y - w} L${x + w},${y + w} M${x + w},${y - w} L${x - w},${y + w}" stroke="${cc}" stroke-opacity=".7" stroke-width="${4 * u}"/>`;
+        continue;
+      }
+      const [, px, py] = at(tr, t), [x, y] = F.P(px, py);
+      g += `<circle cx="${x}" cy="${y}" r="${15 * u}" fill="${cc}" stroke="#0E1317" stroke-width="${3 * u}"/><text x="${x}" y="${y - 22 * u}" text-anchor="middle" ${MONO} font-size="${17 * u}" fill="#E4E9ED">${esc((pl[pid] || {}).name || "")}</text>`;
+    }
+    dyn.innerHTML = g;
+    slider.value = t;
+    tlab.textContent = fmt(t);
+  }
+  function loop(now) {
+    if (state2.playing) {
+      const dt = Math.min(0.1, (now - state2.last) / 1000);   // a hidden tab pauses frames: never jump ahead
+      state2.t = Math.min(t1, state2.t + dt * state2.speed);
+      if (state2.t >= t1) { state2.playing = false; el.querySelector("#vplay").textContent = "Play"; }
+      draw(state2.t);
+    }
+    state2.last = now;
+    viewer.raf = requestAnimationFrame(loop);
+  }
+  const key = e => { if (e.key === "Escape") closeRound(); if (e.key === " ") { e.preventDefault(); el.querySelector("#vplay").click(); } };
+  viewer = { el, raf: 0, key };
+  document.addEventListener("keydown", key);
+  el.querySelector("#vclose").onclick = closeRound;
+  el.onclick = e => { if (e.target === el) closeRound(); };
+  el.querySelector("#vplay").onclick = () => {
+    if (state2.t >= t1) state2.t = t0;
+    state2.playing = !state2.playing;
+    el.querySelector("#vplay").textContent = state2.playing ? "Pause" : "Play";
+  };
+  slider.oninput = () => { state2.t = +slider.value; state2.playing = false; el.querySelector("#vplay").textContent = "Play"; draw(state2.t); };
+  el.querySelectorAll("#vspeed span").forEach(sp => sp.onclick = () => {
+    state2.speed = +sp.dataset.s;
+    el.querySelectorAll("#vspeed span").forEach(x => x.classList.toggle("on", x === sp));
+  });
+  el.querySelectorAll("#vev [data-t]").forEach(row => row.onclick = () => {
+    state2.t = Math.max(t0, +row.dataset.t - 2); state2.playing = true; el.querySelector("#vplay").textContent = "Pause";
+  });
+  draw(t0);
+  viewer.raf = requestAnimationFrame(loop);
 }
 
 const VIEWS = { prep: viewPrep, util: viewUtil, op: viewOp, find: viewFind, card: viewCard };

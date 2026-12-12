@@ -143,3 +143,13 @@ select:focus,input:focus{outline:1px solid var(--opp);outline-offset:0}
 .paper ol.two{columns:2;column-gap:28px}
 .paper ol.two li{break-inside:avoid}
 .t td{white-space:nowrap}
+/* round viewer */
+.viewer{position:fixed;inset:0;background:rgba(6,9,11,.78);z-index:20;display:flex;align-items:center;justify-content:center;padding:24px}
+.vbox{background:var(--bg);border:1px solid var(--line-2);border-radius:var(--r);width:min(1400px,100%);height:min(900px,100%);display:flex;flex-direction:column;gap:12px;padding:16px}
+.vbody{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:14px;min-height:0}
+.vbody .mapbox{min-height:0}
+.vbody .mapbox svg{max-height:100%}
+.vbody .side{max-height:none;overflow:auto}
+.vctl{display:flex;align-items:center;gap:12px}
+.vctl input[type=range]{flex:1;accent-color:var(--opp)}
+#vtime{min-width:120px}

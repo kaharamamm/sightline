@@ -36,15 +36,27 @@ spots. The aim tick shows the direction.
   "forward / mid / back" is the hold's projection on the line from own spawn (0) to enemy spawn (1).
   Spawns are the mean player position in the first second of the live phase.
 
+## Recent form and comparison
+- "Last N maps" keeps only the team's N most recent games on the map; the league baseline always
+  uses every other team's rounds.
+- Match prep compares the opponent with Cloud9 (Cloud9 GC for Game Changers opponents): the edge is
+  our share of rounds won on the map minus theirs, in points, grey when either side has under 3 maps.
+
+## Round viewer
+Every setup lists the rounds behind it; clicking one replays the round on the map from the index
+(positions interpolated between samples, casts shown for 4 s with their aim, kills, plant), so a
+coach can check a number against the rounds it came from.
+
 ## Findings
 Generated per team and map from the analyses above, each with its sample and a plain counter idea:
 side strength (gap of 8+ points, with the map's average), repeated setups (at least 6 rounds and
 either 10+ points above the league or 60%+ of rounds; at most two per side), Operator habits
 (35%+ of rounds, or under 10% on defence), plant site lean (sites estimated by clustering every
-plant on the map) and tempo (30%+ of plants in the first 30 s), and low-buy rounds won. Nothing is
+plant on the map, lettered left to right on the board) and tempo (30%+ of plants in the first 30 s), and low-buy rounds won. Nothing is
 stated from fewer than 12 rounds.
 
 ## Map outlines
+Every map is turned so the attackers' spawn is at the bottom and the defenders' at the top.
 Every live-phase position on a map is binned on a 40 cm grid. A cell is floor when it was visited
 at least once per 500,000 samples; the mask is smoothed, small islands are removed, small holes
 filled, and the contour at 0.5 becomes the outline.
@@ -52,5 +64,5 @@ filled, and the contour at 0.5 becomes the outline.
 ## Limits
 - The data covers 2025–2026 professional play in the hackathon dataset; thin samples are flagged.
 - Landing spots are not in the data; setups are placed at the caster.
-- Bomb sites are estimated from plant positions and named A/B/C from west to east, not by the
-  game's own labels.
+- Bomb sites are estimated from plant positions and lettered A/B/C from left to right as the board
+  draws the map (attackers at the bottom), not by the game's own labels.

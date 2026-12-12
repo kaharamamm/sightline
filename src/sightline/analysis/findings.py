@@ -30,7 +30,7 @@ def _pct(n, d):
 
 
 def _sites(store: Store, map_name: str):
-    """Bomb sites estimated from all plants on the map (every team), numbered west to east."""
+    """Bomb sites estimated from all plants on the map (every team), lettered left to right on the board."""
     rows = store.q("SELECT p.x, p.y FROM plants p JOIN games g USING (game_id) WHERE g.map = ?", [map_name])
     if len(rows) < 10:
         return []
@@ -41,7 +41,10 @@ def _sites(store: Store, map_name: str):
         pts = xy[lab == l]
         if len(pts) >= max(5, 0.05 * len(xy)):
             sites.append((float(pts[:, 0].mean()), float(pts[:, 1].mean()), len(pts)))
-    sites.sort(key=lambda s: s[0])
+    # letter them left to right as the board draws the map (attackers at the bottom)
+    rot = ((store.outline(map_name) or {}).get("frame") or {}).get("rot", 0.0)
+    c, sn = np.cos(rot), np.sin(rot)
+    sites.sort(key=lambda s: s[0] * c - s[1] * sn)
     return [{"id": "ABC"[i] if len(sites) <= 3 else str(i + 1), "x": s[0], "y": s[1], "plants": s[2]}
             for i, s in enumerate(sites)]
 

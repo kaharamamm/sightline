@@ -49,9 +49,18 @@ class Store:
 
     # ---- shared filters -------------------------------------------------------------
     @staticmethod
-    def round_filter(alias="r", round_type=None, patch=None, since=None, until=None, opponent=None):
-        """SQL conditions on a rounds row (alias r) joined to games (alias g)."""
+    def round_filter(alias="r", round_type=None, patch=None, since=None, until=None, opponent=None,
+                     last=None, team_id=None, map_name=None):
+        """SQL conditions on a rounds row (alias r) joined to games (alias g).
+
+        ``last`` keeps only the team's ``last`` most recent games on ``map_name``."""
         cond, params = [], []
+        if last and team_id and map_name:
+            cond.append(f"""{alias}.game_id IN (
+                SELECT game_id FROM games WHERE map = ? AND (team1_id = ? OR team2_id = ?)
+                  AND game_id IN (SELECT DISTINCT game_id FROM rounds)
+                ORDER BY started_at DESC LIMIT ?)""")
+            params += [map_name, team_id, team_id, int(last)]
         if round_type in ROUND_TYPES:
             cond.append(ROUND_TYPES[round_type].replace("r.", f"{alias}."))
         if patch:

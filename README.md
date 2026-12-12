@@ -4,10 +4,12 @@ A local scouting board for VALORANT coaches, built on the official GRID match da
 Cloud9 x JetBrains "Sky's The Limit" hackathon. Pick an opponent and a map and Sightline shows,
 with the sample behind every number:
 
-- **Match prep:** map pool, record, round win rate per side, and how much data each map has.
+- **Match prep:** map pool, record, round win rate per side, how much data each map has, and the
+  same numbers for Cloud9 with our edge per map.
 - **Utility:** repeated utility setups (placeables first, then recon, smokes, stall, flashes):
   where, by whom, aimed which way, in how many of the team's rounds, and how that compares with
-  every other team at the same spot.
+  every other team at the same spot. Filter by side, time, buy type, player and recent form; click
+  any round behind a number to replay it on the map.
 - **Operator:** how often the team has one, who carries it, by buy type, where it is held at
   0–20 s, 20–40 s and 40 s+, mid-round pick-ups and kill spots.
 - **Findings:** the strongest tendencies as plain sentences, each with its evidence and a counter.

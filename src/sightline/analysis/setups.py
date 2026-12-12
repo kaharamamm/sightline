@@ -85,8 +85,9 @@ def side_rounds(store: Store, map_name, side, team_cond, cond, params):
 
 def setups(store: Store, team_id: str, map_name: str, side: str = "defender", window: str = "setup",
            cats=("placeable",), round_type=None, patch=None, agent=None, player=None, opponent=None,
-           limit: int = 12, baseline: bool = True) -> dict:
-    cond, params = Store.round_filter("r", round_type, patch, opponent=opponent)
+           limit: int = 12, baseline: bool = True, last: int | None = None) -> dict:
+    cond, params = Store.round_filter("r", round_type, patch, opponent=opponent,
+                                      last=last, team_id=team_id, map_name=map_name)
     base = side_rounds(store, map_name, side, "r.team_id = ?", cond, [team_id, *params])
     extra = list(cond)
     xp = list(params)
