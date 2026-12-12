@@ -27,11 +27,12 @@ CATEGORIES = {
     "smoke": {
         "dark-cover", "sky-smoke", "toxic-screen", "poison-cloud", "nebula", "stars", "nebula-dissipate",
         "cove", "high-tide", "cascade", "ruse",
+        "cloudburst", "fast-lane", "blaze", "contingency",   # vision-blocking smokes and walls
     },
     "stall": {
         "incendiary", "snake-bite", "hot-hands", "paint-shells", "mosh-pit", "fault-line", "aftershock",
         "nova-pulse", "gravity-well", "frag-ment", "shock-bolt", "seize", "special-delivery", "guided-salvo",
-        "meddle", "boom-bot", "blast-pack", "stim-beacon",
+        "meddle", "boom-bot", "blast-pack", "stim-beacon", "undercut", "saturate",
     },
     "flash": {
         "flashpoint", "curveball", "guiding-light", "flash-drive", "paranoia", "blindside", "leer",
