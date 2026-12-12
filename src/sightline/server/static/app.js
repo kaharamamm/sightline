@@ -282,7 +282,7 @@ async function viewCard(main) {
       <div class="cols">
         <div class="pc"><div class="k">Defence setups</div>${mapSVG(o, setupLayer(o, sd.setups.slice(0, 4), ink, -1, 0), { paper: true })}<ol>${top(sd)}</ol></div>
         <div class="pc"><div class="k">Attack setups</div>${mapSVG(o, setupLayer(o, sa.setups.slice(0, 4), ink, -1, 0), { paper: true })}<ol>${top(sa)}</ol></div>
-        <div class="pc"><div class="k">Operator on defence · first 20 s</div>${mapSVG(o, heatLayer(o, h, ink, Math.max(1, ...h.map(x => x.rounds))), { paper: true })}
+        <div class="pc"><div class="k">Operator on defence · first 20 s</div>${op.rounds_with >= 3 ? mapSVG(o, heatLayer(o, h, ink, Math.max(1, ...h.map(x => x.rounds))), { paper: true }) : mapSVG(o, "", { paper: true }) + '<div class="ev">Too few Operator rounds to map where it is held.</div>'}
           <div class="ev" style="margin-top:6px">Operator in <b>${op.rounds_with}/${op.rounds}</b> defence rounds${op.by_player.length ? " · " + esc(op.by_player.slice(0, 2).map(([n, c]) => `${n} ${c}`).join(", ")) : ""}</div></div>
       </div>
       <div class="pc" style="margin-top:18px"><div class="k">What to prepare</div><ol class="two">${list}</ol></div>
