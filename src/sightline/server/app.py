@@ -19,6 +19,23 @@ STATIC = Path(__file__).parent / "static"
 def create_app(index: Path) -> FastAPI:
     store = Store(index)
     app = FastAPI(title="Sightline", docs_url="/api/docs")
+    cache: dict = {}
+
+    def version():
+        """Changes whenever the index does (a series added, or the merged tables rewritten)."""
+        merged = Path(index) / "all"
+        if merged.exists():
+            return ("all", merged.stat().st_mtime_ns)
+        pos = Path(index) / "positions"
+        return ("parts", sum(1 for _ in pos.glob("*.parquet")) if pos.exists() else 0)
+
+    def cached(fn, *args):
+        key = (fn.__name__, args, version())
+        if key not in cache:
+            if len(cache) > 512:
+                cache.clear()
+            cache[key] = fn(store, *args)
+        return cache[key]
 
     def team_name(team_id: str) -> str:
         r = store.q("""SELECT name FROM (
@@ -77,21 +94,21 @@ def create_app(index: Path) -> FastAPI:
     def api_setups(team: str, map: str, side: str = "defender", window: str = "setup",
                    cats: str = "placeable", round_type: str | None = None, patch: str | None = None,
                    agent: str | None = None, player: str | None = None, baseline: bool = True):
-        res = setups(store, team, map, side, window, tuple(c for c in cats.split(",") if c),
-                     round_type or None, patch or None, agent or None, player or None, baseline=baseline)
+        res = dict(cached(setups, team, map, side, window, tuple(c for c in cats.split(",") if c),
+                          round_type or None, patch or None, agent or None, player or None, None, 12, baseline))
         res["team"] = team_name(team)
         return res
 
     @app.get("/api/operator")
     def api_operator(team: str, map: str, side: str = "defender", weapon: str = "operator",
                      round_type: str | None = None, patch: str | None = None):
-        res = operator(store, team, map, side, weapon, round_type or None, patch or None)
+        res = dict(cached(operator, team, map, side, weapon, round_type or None, patch or None))
         res["team"] = team_name(team)
         return res
 
     @app.get("/api/findings")
     def api_findings(team: str, map: str):
-        res = findings(store, team, map)
+        res = dict(cached(findings, team, map))
         res["team"] = team_name(team)
         return res
 

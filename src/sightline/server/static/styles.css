@@ -142,3 +142,4 @@ select:focus,input:focus{outline:1px solid var(--opp);outline-offset:0}
 .finding svg{width:190px}
 .paper ol.two{columns:2;column-gap:28px}
 .paper ol.two li{break-inside:avoid}
+.t td{white-space:nowrap}

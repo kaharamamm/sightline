@@ -141,8 +141,8 @@ def setups(store: Store, team_id: str, map_name: str, side: str = "defender", wi
             "refs": list(refs.values())[:60],
         })
     res.sort(key=lambda s: -s["rounds"])
-    # a spot seen in fewer than 3 rounds (and under 5% of them) is noise, not a setup
-    res = [s for s in res if s["rounds"] >= 3 or s["share"] >= 0.05][:limit]
+    # a spot seen in fewer than 3 rounds is noise, not a setup
+    res = [s for s in res if s["rounds"] >= 3][:limit]
 
     if baseline and res:
         bcond, bparams = Store.round_filter("r", round_type, patch)

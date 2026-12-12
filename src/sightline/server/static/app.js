@@ -36,7 +36,13 @@ function frameOf(o) {
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
   for (let i = 0; i < n.length; i += 2) { x0 = Math.min(x0, n[i]); x1 = Math.max(x1, n[i]); y0 = Math.min(y0, n[i + 1]); y1 = Math.max(y1, n[i + 1]); }
   const f = o.frame;
-  return { bb: [x0, y0, x1, y1], P: (x, y) => [(x - f.x0) * f.s, (f.y1 - y) * f.s], unit: Math.max(x1 - x0, y1 - y0) / 1000 };
+  const c = Math.cos(f.rot || 0), sn = Math.sin(f.rot || 0);
+  const P = f.cx !== undefined
+    ? (x, y) => { const wx = x - f.cx, wy = y - f.cy; return [(wx * c - wy * sn) * f.s, -(wx * sn + wy * c) * f.s]; }
+    : (x, y) => [(x - f.x0) * f.s, (f.y1 - y) * f.s];
+  // aim angles are world degrees; on screen they turn with the map and flip with SVG's y axis
+  const A = deg => (-(deg + ((f.rot || 0) * 180) / Math.PI) * Math.PI) / 180;
+  return { bb: [x0, y0, x1, y1], P, A, unit: Math.max(x1 - x0, y1 - y0) / 1000 };
 }
 function mapSVG(o, layers = "", { paper = false, pad = 26 } = {}) {
   const F = o._f || (o._f = frameOf(o));
@@ -52,12 +58,14 @@ function setupLayer(o, list, color, selIdx = -1, labels = 4) {
   const u = F.unit;
   const placed = [];
   const hits = (x, y, w, h) => placed.some(p => x < p[0] + p[2] && x + w > p[0] && y < p[1] + p[3] && y + h > p[1]);
+  const [bx0, by0, bx1, by1] = F.bb;
+  const inside = (x, y, w, h) => x >= bx0 - 20 && x + w <= bx1 + 20 && y >= by0 - 20 && y + h <= by1 + 20;
   const place = (cx, cy, r, w, h) => {       // right of the ring, else left, else step up/down until free
     const step = h + 6 * u;
     for (const k of [0, -1, 1, -2, 2, -3, 3, -4, 4]) {
       for (const x of [cx + r + 10 * u, cx - r - 10 * u - w]) {
         const y = cy - h / 2 + k * step;
-        if (!hits(x, y, w, h)) { placed.push([x, y, w, h]); return [x, y]; }
+        if (inside(x, y, w, h) && !hits(x, y, w, h)) { placed.push([x, y, w, h]); return [x, y]; }
       }
     }
     placed.push([cx + r + 10 * u, cy - h / 2, w, h]);
@@ -70,13 +78,13 @@ function setupLayer(o, list, color, selIdx = -1, labels = 4) {
     const dash = s.rounds < 4 ? ` stroke-dasharray="${5 * u} ${4 * u}"` : "";
     let tick = "";
     if (s.aim != null) {
-      const a = (-s.aim * Math.PI) / 180, len = r + 26 * u;
+      const a = F.A(s.aim), len = r + 26 * u;
       tick = `<line x1="${cx}" y1="${cy}" x2="${cx + Math.cos(a) * len}" y2="${cy + Math.sin(a) * len}" stroke="${color}" stroke-width="${3 * u}" stroke-linecap="round"/>`;
     }
     const pts = i === selIdx ? s.points.map(p => { const [px, py] = F.P(p[0], p[1]); return `<circle cx="${px}" cy="${py}" r="${3 * u}" fill="${color}" fill-opacity=".6"/>`; }).join("") : "";
     const name = s.abilities.filter(a => a.rounds >= 0.3 * s.abilities[0].rounds).slice(0, 2).map(a => a.name).join(" + ");
     let lab = "";
-    if (i < labels) {
+    if (i < labels && s.rounds >= 4) {
       const w = (name.length + 9) * 13.4 * u, h = 34 * u;
       const [lx, ly] = place(cx, cy, r, w, h);
       const ax = lx > cx ? lx : lx + w;
@@ -126,22 +134,49 @@ function liftTag(s) {
 const fmtDate = d => (d || "").slice(0, 10);
 
 /* ---------------- views ---------------- */
+function roundRate(m) { const n = m.def_rounds + m.atk_rounds; return n ? (m.def_won + m.atk_won) / n : null; }
+
 async function viewPrep(main) {
   const pool = await api("/api/pool", { team: state.team });
-  const rows = pool.maps.map(m => {
-    const thin = m.maps < 4;
-    return `<tr class="click ${m.map === state.map ? "hl" : ""}" data-map="${m.map}" style="cursor:pointer"><td>${cap(m.map)}</td><td class="n">${m.maps}</td><td class="n">${m.wins}–${m.maps - m.wins}</td>
-      <td class="n">${pct(m.def_won, m.def_rounds)}% <span class="ev">(${m.def_won}/${m.def_rounds})</span></td>
-      <td class="n">${pct(m.atk_won, m.atk_rounds)}% <span class="ev">(${m.atk_won}/${m.atk_rounds})</span></td>
-      <td class="ev">${fmtDate(m.last)}</td><td>${thin ? '<span class="chip low">thin sample</span>' : '<span class="chip">enough data</span>'}</td></tr>`;
-  }).join("");
+  const opp = TEAMS.find(t => t.id === state.team) || {};
+  const gc = /game changers/i.test(opp.event || "");
+  const usList = TEAMS.filter(t => US.includes(t.name));
+  const usDefault = (usList.find(t => t.name === (gc ? "Cloud9 GC" : "Cloud9")) || usList[0] || {}).id || "";
+  const vs = isUs() ? "" : (state.vs ?? usDefault);
+  const ours = vs ? await api("/api/pool", { team: vs }).catch(() => null) : null;
+  const ourMap = Object.fromEntries((ours ? ours.maps : []).map(m => [m.map, m]));
+  const names = new Set([...pool.maps.map(m => m.map), ...Object.keys(ourMap)]);
+  const rows = [...names].map(map => ({ map, t: pool.maps.find(m => m.map === map), u: ourMap[map] }))
+    .sort((a, b) => (b.t ? b.t.maps : 0) - (a.t ? a.t.maps : 0) || (b.u ? b.u.maps : 0) - (a.u ? a.u.maps : 0))
+    .map(({ map, t, u }) => {
+      const tr = t && roundRate(t), ur = u && roundRate(u);
+      const enough = t && u && t.maps >= 3 && u.maps >= 3;
+      let edge = '<span class="ev">–</span>';
+      if (tr != null && ur != null) {
+        const d = Math.round(100 * (ur - tr));
+        const cls = !enough ? "low" : d >= 5 ? "self" : d <= -5 ? "opp" : "";
+        edge = `<span class="chip ${cls}">${d > 0 ? "+" : ""}${d} pts</span>`;
+      }
+      const tcell = t ? `<td class="n">${t.maps}</td><td class="n">${t.wins}–${t.maps - t.wins}</td>
+        <td class="n">${pct(t.def_won, t.def_rounds)}% <span class="ev">(${t.def_won}/${t.def_rounds})</span></td>
+        <td class="n">${pct(t.atk_won, t.atk_rounds)}% <span class="ev">(${t.atk_won}/${t.atk_rounds})</span></td>`
+        : `<td class="n ev">0</td><td></td><td></td><td></td>`;
+      const ucell = ours ? (u ? `<td class="n">${u.wins}–${u.maps - u.wins}</td><td class="n">${Math.round(100 * ur)}%</td><td class="n">${edge}</td>` : `<td class="n ev">–</td><td></td><td class="n">${edge}</td>`) : "";
+      const thin = !t || t.maps < 4 ? '<span class="chip low">thin sample</span>' : '<span class="chip">enough data</span>';
+      return `<tr class="click ${map === state.map ? "hl" : ""}" data-map="${map}" style="cursor:pointer"><td>${cap(map)}</td>${tcell}${ucell}<td>${thin}</td></tr>`;
+    }).join("");
   const total = pool.maps.reduce((a, m) => a + m.maps, 0);
+  const vsSel = isUs() ? "" : `<select id="vs"><option value="">No comparison</option>${usList.map(t => `<option value="${t.id}" ${t.id === vs ? "selected" : ""}>Compare with ${esc(t.name)}</option>`).join("")}</select>`;
+  const head = `<tr><th>Map</th><th class="n">Maps</th><th class="n">W–L</th><th class="n">Defence rounds</th><th class="n">Attack rounds</th>
+    ${ours ? `<th class="n">${esc(ours.team)} W–L</th><th class="n">${esc(ours.team)} rounds won</th><th class="n">Our edge</th>` : ""}<th>Data</th></tr>`;
   const top = pool.maps.slice(0, 3).map(m => `<div class="row click" data-map="${m.map}"><span class="nm">${cap(m.map)}</span><span class="chip ${isUs() ? "self" : "opp"}">${m.maps} maps · ${m.wins}–${m.maps - m.wins}</span></div>`).join("");
-  main.innerHTML = `<div class="bar"><span class="title">Match prep · ${esc(pool.team)}</span><span class="sp"></span><span class="ev"><b>${total}</b> maps in the data</span></div>
-    <div class="work"><div class="pane" style="padding:0;align-self:start"><table class="t"><tr><th>Map</th><th class="n">Maps</th><th class="n">W–L</th><th class="n">Defence rounds</th><th class="n">Attack rounds</th><th>Last played</th><th>Data</th></tr>${rows}</table></div>
+  main.innerHTML = `<div class="bar"><span class="title">Match prep · ${esc(pool.team)}</span>${vsSel}<span class="sp"></span><span class="ev"><b>${total}</b> maps in the data</span></div>
+    <div class="work"><div class="pane" style="padding:0;align-self:start;overflow:auto"><table class="t">${head}${rows}</table></div>
     <div class="side"><div class="pane"><h4>Most played</h4>${top}</div>
-    <div class="pane"><h4>How to read it</h4><div class="sub" style="font-size:13px;color:#C9D1D7">Pick a map to open its utility board. Maps with fewer than 4 games are marked as thin samples: read their patterns as hints, not habits.</div></div></div></div>`;
+    <div class="pane"><h4>How to read it</h4><div class="sub" style="font-size:13px;color:#C9D1D7">Pick a map to open its utility board. "Our edge" is our share of rounds won on the map minus theirs, in points; it is grey when either side has fewer than 3 maps there. Maps with fewer than 4 games are thin samples: read their patterns as hints, not habits.</div></div></div></div>`;
   main.querySelectorAll("[data-map]").forEach(el => el.onclick = () => setState({ map: el.dataset.map, view: "util", sel: 0 }));
+  const vsel = main.querySelector("#vs");
+  if (vsel) vsel.onchange = () => setState({ vs: vsel.value });
 }
 
 async function viewUtil(main) {
@@ -223,7 +258,7 @@ function markerLayer(o, pts, color, aim) {
   return pts.map(p => {
     const [x, y] = F.P(p[0], p[1]);
     let tick = "";
-    if (aim != null) { const a = (-aim * Math.PI) / 180; tick = `<line x1="${x}" y1="${y}" x2="${x + Math.cos(a) * 150 * u}" y2="${y + Math.sin(a) * 150 * u}" stroke="${color}" stroke-width="${10 * u}" stroke-linecap="round"/>`; }
+    if (aim != null) { const a = F.A(aim); tick = `<line x1="${x}" y1="${y}" x2="${x + Math.cos(a) * 150 * u}" y2="${y + Math.sin(a) * 150 * u}" stroke="${color}" stroke-width="${10 * u}" stroke-linecap="round"/>`; }
     return `<circle cx="${x}" cy="${y}" r="${80 * u}" fill="${color}" fill-opacity=".35" stroke="${color}" stroke-width="${9 * u}"/><circle cx="${x}" cy="${y}" r="${18 * u}" fill="${color}"/>${tick}`;
   }).join("");
 }
