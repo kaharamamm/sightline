@@ -5,6 +5,18 @@ smokes, reactive stall (mollies, slows, nades) and flashes.
 """
 from __future__ import annotations
 
+OTHER = {
+    # Ultimates
+    "annihilation", "armageddon", "bassquake", "convergent-paths", "dimensional-drift",
+    "from-the-shadows", "hunter's-fury", "kill-contract", "lockdown", "neural-theft",
+    "nightfall", "not-dead-yet", "null-cmd", "orbital-strike", "reckoning", "resurrection",
+    "rolling-thunder", "showstopper", "steel-garden", "thrash", "tour-de-force", "viper's-pit",
+    # Movement abilities
+    "gatecrash", "high-gear", "light-speed", "refract", "shrouded-step", "tailwind", "updraft",
+    # Healing, empowerment, and weapon abilities
+    "devour", "double-tap", "harmonize", "headhunter", "healing-orb", "m-pulse", "pick-me-up", "regrowth",
+}
+
 CATEGORIES = {
     "placeable": {
         "trapwire", "spycam", "cyber-cage",                 # Cypher
@@ -26,7 +38,7 @@ CATEGORIES = {
     },
     "smoke": {
         "dark-cover", "sky-smoke", "toxic-screen", "poison-cloud", "nebula", "stars", "nebula-dissipate",
-        "cove", "high-tide", "cascade", "ruse",
+        "cove", "high-tide", "cascade", "ruse", "waveform",
         "cloudburst", "fast-lane", "blaze", "contingency",   # vision-blocking smokes and walls
     },
     "stall": {
@@ -36,8 +48,9 @@ CATEGORIES = {
     },
     "flash": {
         "flashpoint", "curveball", "guiding-light", "flash-drive", "paranoia", "blindside", "leer",
-        "relay-bolt",
+        "relay-bolt", "storm-surge",
     },
+    "other": OTHER,
 }
 CATEGORY_ORDER = ["placeable", "recon", "smoke", "stall", "flash"]
 ABILITY_CATEGORY = {a: c for c, s in CATEGORIES.items() for a in s}
@@ -55,7 +68,14 @@ NAMES = {
 
 
 def category(ability: str | None) -> str:
+    """Category of an ability id; unknown ids (a new agent or patch) count as "other" so the board
+    keeps working. tests/test_core.py checks that the index holds no unclassified id."""
     return ABILITY_CATEGORY.get(ability or "", "other")
+
+
+def unclassified(ids) -> list[str]:
+    """Ability ids that are in no category, OTHER included."""
+    return sorted({i for i in ids if i and i not in ABILITY_CATEGORY})
 
 
 def name(ability: str | None) -> str:

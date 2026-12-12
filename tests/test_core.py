@@ -1,7 +1,11 @@
 """Unit tests that need no match data (the GRID data may not be shipped with the repo)."""
-import numpy as np
+import os
+from pathlib import Path
 
-from sightline.analysis.abilities import category, name
+import numpy as np
+import pytest
+
+from sightline.analysis.abilities import category, name, unclassified
 from sightline.analysis.operator import forwardness
 from sightline.analysis.outlines import floor_mask, outline
 from sightline.analysis.setups import cluster
@@ -48,5 +52,23 @@ def test_floor_mask_keeps_room_drops_noise():
 
 def test_ability_names():
     assert category("trapwire") == "placeable"
-    assert category("unknown-thing") == "other"
+    assert category("storm-surge") == "flash"
+    assert category("waveform") == "smoke"
+    assert category("annihilation") == "other"
     assert name("arc-rose") == "Arc Rose"
+
+
+def test_unknown_ability_is_other_not_a_crash():
+    assert category("unknown-thing") == "other"
+    assert unclassified(["trapwire", "unknown-thing", None]) == ["unknown-thing"]
+
+
+INDEX = Path(os.environ.get("SIGHTLINE_INDEX", Path(__file__).parents[2] / "sightline-index"))
+
+
+@pytest.mark.skipif(not (INDEX / "all" / "casts.parquet").exists(), reason="no local index (licensed data)")
+def test_every_ability_in_the_index_is_classified():
+    import duckdb
+    src = (INDEX / "all" / "casts.parquet").as_posix()
+    ids = [r[0] for r in duckdb.connect().execute(f"SELECT DISTINCT ability FROM read_parquet('{src}')").fetchall()]
+    assert unclassified(ids) == []
