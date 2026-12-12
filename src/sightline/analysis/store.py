@@ -1,0 +1,71 @@
+"""Read-only access to the local index through DuckDB views."""
+from __future__ import annotations
+
+import json
+import threading
+from functools import lru_cache
+from pathlib import Path
+
+import duckdb
+
+ROUND_TYPES = {
+    # team loadout value at the end of the buy phase (credits of everything carried)
+    "pistol": "r.round IN (1, 13)",
+    "eco": "r.round NOT IN (1, 13) AND r.loadout < 9000",
+    "half": "r.round NOT IN (1, 13) AND r.loadout >= 9000 AND r.loadout < 18000",
+    "full": "r.round NOT IN (1, 13) AND r.loadout >= 18000",
+}
+
+
+class Store:
+    def __init__(self, index: Path):
+        self.index = Path(index)
+        self._local = threading.local()
+
+    @property
+    def con(self) -> duckdb.DuckDBPyConnection:
+        c = getattr(self._local, "con", None)
+        if c is None:
+            c = duckdb.connect()
+            c.execute("PRAGMA threads=4")
+            i = self.index.as_posix()
+            c.execute(f"CREATE VIEW games AS SELECT * FROM read_parquet('{i}/games.parquet')")
+            for t in ("rounds", "players", "positions", "casts", "kills", "items", "plants"):
+                if (self.index / "all" / f"{t}.parquet").exists():
+                    c.execute(f"CREATE VIEW {t} AS SELECT * FROM read_parquet('{i}/all/{t}.parquet')")
+                else:
+                    c.execute(f"CREATE VIEW {t} AS SELECT * FROM read_parquet('{i}/{t}/*.parquet', union_by_name=true)")
+            self._local.con = c
+        return c
+
+    def q(self, sql: str, params=None):
+        cur = self.con.execute(sql, params or [])
+        cols = [d[0] for d in cur.description]
+        return [dict(zip(cols, row)) for row in cur.fetchall()]
+
+    def outline(self, map_name: str) -> dict | None:
+        p = self.index / "outlines" / f"{map_name}.json"
+        return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
+
+    # ---- shared filters -------------------------------------------------------------
+    @staticmethod
+    def round_filter(alias="r", round_type=None, patch=None, since=None, until=None, opponent=None):
+        """SQL conditions on a rounds row (alias r) joined to games (alias g)."""
+        cond, params = [], []
+        if round_type in ROUND_TYPES:
+            cond.append(ROUND_TYPES[round_type].replace("r.", f"{alias}."))
+        if patch:
+            cond.append("g.patch = ?"); params.append(patch)
+        if since:
+            cond.append("g.started_at >= ?"); params.append(since)
+        if until:
+            cond.append("g.started_at < ?"); params.append(until)
+        if opponent:
+            cond.append(f"(CASE WHEN g.team1_id = {alias}.team_id THEN g.team2_id ELSE g.team1_id END) = ?")
+            params.append(opponent)
+        return cond, params
+
+
+@lru_cache(maxsize=4)
+def get_store(index: str) -> Store:
+    return Store(Path(index))

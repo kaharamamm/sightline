@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sightline</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+<div class="screen"><div class="app">
+  <nav class="nav">
+    <div class="brand"><i></i>SIGHTLINE</div>
+    <a data-view="prep">Match prep</a>
+    <a data-view="util">Utility</a>
+    <a data-view="op">Operator</a>
+    <div class="sep"></div>
+    <div class="vs">Team<select id="team"></select><div id="teaminfo" style="margin-top:6px"></div></div>
+  </nav>
+  <main class="main" id="main"></main>
+</div></div>
+<div class="tip" id="tip"></div>
+<script type="module" src="/static/app.js"></script>
+</body>
+</html>
