@@ -17,6 +17,7 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 
 import numpy as np
+import psutil
 import pyarrow as pa
 import pyarrow.parquet as pq
 
@@ -52,9 +53,13 @@ def read_meta(data_dir: Path) -> list[dict]:
     return games
 
 
+LIST_COLS = {"op_holders", "odin_holders", "op_end", "odin_end"}
+
+
 def _write(table: str, out: Path, sid: str, cols: dict) -> None:
     (out / table).mkdir(parents=True, exist_ok=True)
     tmp = out / table / f"{sid}.parquet.tmp"
+    cols = {k: (pa.array(v, type=pa.list_(pa.string())) if k in LIST_COLS else v) for k, v in cols.items()}
     pq.write_table(pa.table(cols), tmp, compression="zstd")
     tmp.replace(out / table / f"{sid}.parquet")
 
@@ -77,6 +82,7 @@ def build_series(data_dir: Path, out: Path, sid: str, valid_games: set[str]) -> 
                     "game_id": gid, "round": r["round"], "team_id": tid, "team": tr["name"], "side": tr["side"],
                     "won": r.get("winner") == tid, "loadout": tr["loadout"],
                     "op_holders": tr["op_holders"], "odin_holders": tr["odin_holders"],
+                    "op_end": tr.get("op_end", []), "odin_end": tr.get("odin_end", []),
                     "plant_s": (r["t_plant"] - r["t_action"]) if r.get("t_plant") else None,
                 })
         for pid, p in g.players.items():
@@ -100,7 +106,7 @@ def build_series(data_dir: Path, out: Path, sid: str, valid_games: set[str]) -> 
                 acc[name].append(row)
 
     keys = {
-        "rounds": ["game_id", "round", "team_id", "team", "side", "won", "loadout", "op_holders", "odin_holders", "plant_s"],
+        "rounds": ["game_id", "round", "team_id", "team", "side", "won", "loadout", "op_holders", "odin_holders", "op_end", "odin_end", "plant_s"],
         "players": ["game_id", "player_id", "name", "team_id", "team", "agent"],
         "casts": ["game_id", "round", "t", "phase", "player", "ability", "slot", "x", "y", "z", "dx", "dy", "dz", "quality", "in_grid"],
         "kills": ["game_id", "round", "t", "phase", "killer", "victim", "weapon", "kx", "ky", "vx", "vy"],
@@ -127,7 +133,27 @@ def _job(args):
         return sid, f"FAILED {exc!r}"
 
 
-def build_index(data_dir: Path, out: Path, maps=(), teams=(), limit=0, workers=MAX_WORKERS, log=print) -> None:
+def _busy(pattern: str | None) -> bool:
+    """True while a process whose command line matches ``pattern`` is running."""
+    if not pattern:
+        return False
+    import re
+    rx = re.compile(pattern, re.I)
+    for p in psutil.process_iter(["cmdline"]):
+        try:
+            cmd = " ".join(p.info["cmdline"] or [])
+            if "--pause-while" not in cmd and rx.search(cmd):   # never count ourselves
+                return True
+        except (psutil.Error, TypeError):
+            continue
+    return False
+
+
+def build_index(data_dir: Path, out: Path, maps=(), teams=(), limit=0, workers=MAX_WORKERS, log=print,
+                pause_while: str | None = None) -> None:
+    """Build missing series. With ``pause_while`` (a regex on process command lines) no new
+    series is started while a matching process runs, so a shared machine's timed jobs keep
+    their CPU; running series finish first."""
     low_priority()
     out.mkdir(parents=True, exist_ok=True)
     games = read_meta(data_dir)
@@ -141,11 +167,26 @@ def build_index(data_dir: Path, out: Path, maps=(), teams=(), limit=0, workers=M
         todo = todo[:limit]
     log(f"{len(todo)} series to build ({len(sel)} games selected)")
     workers = max(1, min(MAX_WORKERS, workers))
+    queue, running, done = list(todo), set(), 0
+    paused = False
     with ProcessPoolExecutor(workers) as pool:
-        futs = [pool.submit(_job, (data_dir, out, s, valid[s])) for s in todo]
-        for i, f in enumerate(as_completed(futs), 1):
-            sid, msg = f.result()
-            log(f"[{i}/{len(todo)}] {sid}: {msg}")
+        while queue or running:
+            busy = _busy(pause_while)
+            if busy != paused:
+                paused = busy
+                log("paused: a matching process is running" if busy else "resumed")
+                sys.stdout.flush()
+            while queue and len(running) < workers and not busy:
+                s = queue.pop(0)
+                running.add(pool.submit(_job, (data_dir, out, s, valid[s])))
+            if not running:
+                time.sleep(20)
+                continue
+            fin = next(as_completed(running))
+            running.discard(fin)
+            done += 1
+            sid, msg = fin.result()
+            log(f"[{done}/{len(todo)}] {sid}: {msg}")
             sys.stdout.flush()
     compact(out, log)
 

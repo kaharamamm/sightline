@@ -136,6 +136,19 @@ def parse_series(feed: Path, supplement: Path | None = None) -> dict[str, Game]:
                     cur.plants.append({"round": rnd, "ts": now, "player": ev["actor"]["id"], "x": pos["x"], "y": pos["y"]})
             elif et == "team-won-round" and cur.rounds and cur.rounds[-1]["round"] == rnd:
                 cur.rounds[-1]["winner"] = ev["actor"]["id"]
+            elif et == "game-ended-round" and ev.get("includesFullState") and gstate \
+                    and cur.rounds and cur.rounds[-1]["round"] == rnd:
+                # who holds an Operator / Odin when the round ends (survivors keep their guns):
+                # compared with the freeze-time holders this reveals mid-round pick-ups
+                for t, p in _players_in(gstate):
+                    tr = cur.rounds[-1]["teams"].get(t["id"])
+                    if tr is None:
+                        continue
+                    inv = {i["id"] for i in (p.get("inventory") or {}).get("items", [])}
+                    if "operator" in inv:
+                        tr.setdefault("op_end", []).append(p["id"])
+                    if "odin" in inv:
+                        tr.setdefault("odin_end", []).append(p["id"])
 
             if rnd > 0 and gstate:
                 P = cur.pos

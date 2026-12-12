@@ -90,12 +90,26 @@ def operator(store: Store, team_id: str, map_name: str, side: str = "defender", 
             if prev is not None and prev[0] == r["game_id"] and h != prev[1]:
                 switches += 1
             prev = (r["game_id"], h)
-    mid_pickups = store.q("""
-        SELECT count(*) AS n FROM items i JOIN players p ON p.game_id = i.game_id AND p.player_id = i.player
-        JOIN rounds r ON r.game_id = i.game_id AND r.round = i.round AND r.team_id = p.team_id
-        JOIN games g ON g.game_id = i.game_id
-        WHERE p.team_id = ? AND g.map = ? AND r.side = ? AND i.item = ? AND i.action = 'pickup' AND i.phase > 0""",
-                          [team_id, map_name, side, weapon])[0]["n"]
+    # mid-round pick-ups: holding one at round end without having bought it, or killing with one
+    end_col = "op_end" if weapon == "operator" else "odin_end"
+    picked = store.q(f"""
+        WITH r AS (
+            SELECT r.game_id, r.round, r.{holders_col} AS start, r.{end_col} AS fin
+            FROM rounds r JOIN games g USING (game_id)
+            WHERE r.team_id = ? AND g.map = ? AND r.side = ?),
+        k AS (
+            SELECT DISTINCT k.game_id, k.round, k.killer AS pid FROM kills k
+            JOIN r ON r.game_id = k.game_id AND r.round = k.round
+            JOIN players p ON p.game_id = k.game_id AND p.player_id = k.killer AND p.team_id = ?
+            WHERE k.weapon = ? AND NOT list_contains(r.start, k.killer)),
+        e AS (
+            SELECT r.game_id, r.round, unnest(r.fin) AS pid FROM r)
+        SELECT count(*) AS n FROM (
+            SELECT game_id, round, pid FROM k
+            UNION
+            SELECT e.game_id, e.round, e.pid FROM e JOIN r USING (game_id, round) WHERE NOT list_contains(r.start, e.pid))
+        """, [team_id, map_name, side, team_id, weapon])
+    mid_pickups = picked[0]["n"]
 
     sp = spawns(store, map_name)
     own, enemy = sp.get(side), sp.get("attacker" if side == "defender" else "defender")

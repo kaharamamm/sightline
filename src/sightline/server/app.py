@@ -8,6 +8,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from ..analysis import abilities
+from ..analysis.findings import findings
 from ..analysis.operator import operator
 from ..analysis.setups import WINDOWS, setups
 from ..analysis.store import ROUND_TYPES, Store
@@ -85,6 +86,12 @@ def create_app(index: Path) -> FastAPI:
     def api_operator(team: str, map: str, side: str = "defender", weapon: str = "operator",
                      round_type: str | None = None, patch: str | None = None):
         res = operator(store, team, map, side, weapon, round_type or None, patch or None)
+        res["team"] = team_name(team)
+        return res
+
+    @app.get("/api/findings")
+    def api_findings(team: str, map: str):
+        res = findings(store, team, map)
         res["team"] = team_name(team)
         return res
 

@@ -21,6 +21,7 @@ def main(argv=None):
     b.add_argument("--limit", type=int, default=0)
     b.add_argument("--workers", type=int, default=4, help="parallel workers, at most 4")
     b.add_argument("--no-outlines", action="store_true", help="skip drawing map outlines")
+    b.add_argument("--pause-while", metavar="REGEX", help="start no new series while a process whose command line matches runs")
 
     s = sub.add_parser("serve", help="start the board on localhost")
     s.add_argument("--index", default=DEFAULT_INDEX)
@@ -31,7 +32,7 @@ def main(argv=None):
     if a.cmd == "build":
         from .ingest.build import build_index
         from .analysis.outlines import build_outlines
-        build_index(Path(a.data), Path(a.index), a.map, a.team, a.limit, a.workers)
+        build_index(Path(a.data), Path(a.index), a.map, a.team, a.limit, a.workers, pause_while=a.pause_while)
         if not a.no_outlines:
             build_outlines(Path(a.index), maps=a.map or None)
     elif a.cmd == "serve":

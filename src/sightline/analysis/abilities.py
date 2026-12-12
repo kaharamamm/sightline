@@ -26,7 +26,7 @@ CATEGORIES = {
     },
     "smoke": {
         "dark-cover", "sky-smoke", "toxic-screen", "poison-cloud", "nebula", "stars", "nebula-dissipate",
-        "cove", "high-tide", "cascade", "ruse", "shrouded-step",
+        "cove", "high-tide", "cascade", "ruse",
     },
     "stall": {
         "incendiary", "snake-bite", "hot-hands", "paint-shells", "mosh-pit", "fault-line", "aftershock",

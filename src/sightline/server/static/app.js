@@ -217,7 +217,81 @@ async function viewOp(main) {
   bindControls(main);
 }
 
-const VIEWS = { prep: viewPrep, util: viewUtil, op: viewOp };
+function markerLayer(o, pts, color, aim) {
+  const F = o._f || (o._f = frameOf(o));
+  const u = F.unit;
+  return pts.map(p => {
+    const [x, y] = F.P(p[0], p[1]);
+    let tick = "";
+    if (aim != null) { const a = (-aim * Math.PI) / 180; tick = `<line x1="${x}" y1="${y}" x2="${x + Math.cos(a) * 150 * u}" y2="${y + Math.sin(a) * 150 * u}" stroke="${color}" stroke-width="${10 * u}" stroke-linecap="round"/>`; }
+    return `<circle cx="${x}" cy="${y}" r="${80 * u}" fill="${color}" fill-opacity=".35" stroke="${color}" stroke-width="${9 * u}"/><circle cx="${x}" cy="${y}" r="${18 * u}" fill="${color}"/>${tick}`;
+  }).join("");
+}
+function sideBars(f, col) {
+  const r = f.rates || { def: f.n / f.of, atk: 0 };
+  const bar = (x, v, op, lab) => `<rect x="${x}" y="${96 - v * 80}" width="40" height="${v * 80}" fill="${col}" fill-opacity="${op}"/>
+    <text x="${x + 20}" y="${90 - v * 80}" text-anchor="middle" ${MONO} font-size="12" fill="#E4E9ED">${Math.round(v * 100)}%</text>
+    <text x="${x + 20}" y="111" text-anchor="middle" ${MONO} font-size="11" fill="#8B98A3">${lab}</text>`;
+  return `<svg viewBox="0 0 150 116"><line x1="10" y1="96" x2="140" y2="96" stroke="#33414C"/>${bar(24, r.def, 1, "DEF")}${bar(86, r.atk, 0.5, "ATK")}</svg>`;
+}
+function statBox(f, col) {
+  return `<svg viewBox="0 0 150 116"><text x="75" y="62" text-anchor="middle" ${MONO} font-size="30" font-weight="600" fill="${col}">${f.n}/${f.of}</text>
+    <text x="75" y="88" text-anchor="middle" ${MONO} font-size="12" fill="#8B98A3">rounds</text></svg>`;
+}
+
+async function viewFind(main) {
+  const pool = await api("/api/pool", { team: state.team });
+  if (!state.map && pool.maps.length) state.map = pool.maps[0].map;
+  const [o, fd] = await Promise.all([api(`/api/outline/${state.map}`), api("/api/findings", { team: state.team, map: state.map })]);
+  const col = accent(), self = isUs();
+  const cards = fd.findings.map(f => {
+    const vis = f.points && f.points.length ? mapSVG(o, markerLayer(o, f.points, col, f.aim), { pad: 40 }) : f.kind === "side" ? sideBars(f, col) : statBox(f, col);
+    const label = self ? "An opponent would" : "Counter";
+    const thin = f.of < 20 ? ` <span class="chip low">small sample</span>` : "";
+    return `<div class="finding ${self ? "self" : ""}"><div><div class="s"><b>${esc(f.title)}</b></div>
+      <div style="margin-top:6px;font-size:14px;color:#C9D1D7">${esc(f.text)}</div>
+      <div class="ev" style="margin-top:6px"><b>${f.n}</b> of <b>${f.of}</b>${thin}</div>
+      <div class="c"><b>${label}:</b> ${esc(f.counter)}</div></div>${vis}</div>`;
+  }).join("");
+  const sites = fd.sites.length ? `sites ${fd.sites.map(s => s.id).join(", ")} estimated from plant spots, west to east` : "";
+  main.innerHTML = `<div class="bar"><span class="title">${self ? "Self-scout findings" : "Findings"} · ${esc(pool.team)}</span>${mapSelect(pool)}<span class="sp"></span>
+      <span class="ev">${esc(sites)}</span><span class="btn" id="tocard">Print card</span></div>
+    <div style="display:flex;flex-direction:column;gap:12px;max-width:1100px">${cards || '<div class="empty">Not enough rounds on this map for findings.</div>'}</div>`;
+  bindControls(main);
+  main.querySelector("#tocard").onclick = () => setState({ view: "card" });
+}
+
+async function viewCard(main) {
+  const pool = await api("/api/pool", { team: state.team });
+  if (!state.map && pool.maps.length) state.map = pool.maps[0].map;
+  const q = { team: state.team, map: state.map };
+  const [o, fd, sd, sa, op] = await Promise.all([
+    api(`/api/outline/${state.map}`), api("/api/findings", q),
+    api("/api/setups", { ...q, side: "defender", window: "setup", cats: "placeable,recon,smoke", baseline: false }),
+    api("/api/setups", { ...q, side: "attacker", window: "setup", cats: "placeable,recon,smoke", baseline: false }),
+    api("/api/operator", { ...q, side: "defender" }),
+  ]);
+  const ink = isUs() ? "#1F6FA8" : "#C2571F";
+  const m = pool.maps.find(x => x.map === state.map) || { maps: 0, wins: 0 };
+  const h = (op.holds["0-20"] || { holds: [] }).holds;
+  const list = fd.findings.slice(0, 6).map(f => `<li>${esc(f.title)} · <span class="ev"><b>${f.n}/${f.of}</b></span><div class="ev" style="font-size:12px">${esc(f.counter)}</div></li>`).join("");
+  const top = (s) => s.setups.slice(0, 4).map((x, i) => `<li>${esc(x.abilities.slice(0, 2).map(a => a.name).join(" + "))} · <span class="ev"><b>${x.rounds}/${s.rounds}</b></span></li>`).join("");
+  main.innerHTML = `<div class="bar noprint"><span class="title">Print card</span>${mapSelect(pool)}<span class="sp"></span><span class="btn" id="doprint">Print</span></div>
+    <div class="paper" id="card"><h5>${esc(pool.team)} · ${cap(state.map)} · scouting card</h5>
+      <div class="pm">${m.maps} maps (${m.wins}–${m.maps - m.wins}) · ${sd.rounds} defence and ${sa.rounds} attack rounds · ${fmtDate(sd.first)} – ${fmtDate(sd.last)} · numbers are rounds seen / rounds played</div>
+      <div class="cols">
+        <div class="pc"><div class="k">Defence setups</div>${mapSVG(o, setupLayer(o, sd.setups.slice(0, 4), ink, -1, 0), { paper: true })}<ol>${top(sd)}</ol></div>
+        <div class="pc"><div class="k">Attack setups</div>${mapSVG(o, setupLayer(o, sa.setups.slice(0, 4), ink, -1, 0), { paper: true })}<ol>${top(sa)}</ol></div>
+        <div class="pc"><div class="k">Operator on defence · first 20 s</div>${mapSVG(o, heatLayer(o, h, ink, Math.max(1, ...h.map(x => x.rounds))), { paper: true })}
+          <div class="ev" style="margin-top:6px">Operator in <b>${op.rounds_with}/${op.rounds}</b> defence rounds${op.by_player.length ? " · " + esc(op.by_player.slice(0, 2).map(([n, c]) => `${n} ${c}`).join(", ")) : ""}</div></div>
+      </div>
+      <div class="pc" style="margin-top:18px"><div class="k">What to prepare</div><ol class="two">${list}</ol></div>
+    </div>`;
+  bindControls(main);
+  main.querySelector("#doprint").onclick = () => window.print();
+}
+
+const VIEWS = { prep: viewPrep, util: viewUtil, op: viewOp, find: viewFind, card: viewCard };
 let seq = 0;
 async function render() {
   document.querySelectorAll(".nav a").forEach(a => a.classList.toggle("on", a.dataset.view === state.view));

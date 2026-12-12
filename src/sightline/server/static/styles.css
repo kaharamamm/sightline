@@ -128,3 +128,17 @@ select:focus,input:focus{outline:1px solid var(--opp);outline-offset:0}
 }
 .minis{grid-template-columns:1fr 1fr;align-content:start}
 .lift{display:inline-block;white-space:nowrap;margin-top:2px}
+.paper{max-width:1180px;border-radius:var(--r)}
+.paper .pc ol{font-size:13px}
+@media print{
+  @page{size:A4 landscape;margin:10mm}
+  body{background:#fff}
+  .nav,.noprint{display:none!important}
+  .app{display:block;height:auto}
+  .main{padding:0;overflow:visible;display:block!important}
+  .paper{min-height:0;padding:0;max-width:none}
+}
+.finding{grid-template-columns:1fr 190px}
+.finding svg{width:190px}
+.paper ol.two{columns:2;column-gap:28px}
+.paper ol.two li{break-inside:avoid}
