@@ -11,8 +11,8 @@ hackathon, Category 1 (submissions close 12-01-2027 22:00 Istanbul time). What i
   on made-up data. The CSV is aggregate-only and unavailable in the demo.
 - Online demo: https://sightline-scout.pages.dev/ (Cloudflare Pages, 18 teams, no round replays because it is
   not settled that the data licence allows them on a public page). It must stay online until judging ends, 04-02-2027.
-- The board works with the keyboard and names its maps and controls for screen readers. The online demo does not have
-  this yet: publishing needs the owner's yes.
+- The board works with the keyboard and names its maps and controls for screen readers. The online demo has the
+  screens of commit 8d98818 (published 25-12-2026).
 - Next: `AI_SHOWCASE.md`, demo video.
 
 ## Rules
