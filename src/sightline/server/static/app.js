@@ -71,20 +71,44 @@ function frameOf(o) {
   const A = deg => (-(deg + ((f.rot || 0) * 180) / Math.PI) * Math.PI) / 180;
   return { bb: [x0, y0, x1, y1], P, A, unit: Math.max(x1 - x0, y1 - y0) / 1000 };
 }
-function placeLabels(o, paper) {
-  const F = o._f || (o._f = frameOf(o));
-  const u = F.unit, ink = paper ? "#5B6267" : "var(--muted)";   // site letters: 3:1 on the map, enough for large text
-  const sites = (o.sites || []).map(s => { const [x, y] = F.P(s.x, s.y);
-    return `<text x="${x}" y="${y + 26 * u}" text-anchor="middle" font-family="IBM Plex Sans, system-ui, sans-serif" font-size="${78 * u}" font-weight="700" fill="${ink}" fill-opacity="${paper ? ".8" : ".66"}">${s.id}</text>`; }).join("");
-  const sp = Object.entries(o.spawns || {}).map(([side, p]) => { const [x, y] = F.P(p[0], p[1]);
-    return `<text x="${x}" y="${y + 9 * u}" text-anchor="middle" ${MONO} font-size="${26 * u}" letter-spacing="${3 * u}" fill="${ink}">${side === "attacker" ? "ATK" : "DEF"}</text>`; }).join("");
-  return sites + sp;
+/** Where the site letters and spawn names go: at their spot, or just beside it when a marker is there. */
+function letterSpots(o, avoid) {
+  const F = o._f || (o._f = frameOf(o)), u = F.unit, [x0, y0, x1, y1] = F.bb;
+  const taken = [...avoid];
+  const put = (id, p, r) => {
+    const [cx, cy] = p;
+    const free = (x, y) => x - r >= x0 && x + r <= x1 && y - r >= y0 && y + r <= y1 && taken.every(t => Math.hypot(t[0] - x, t[1] - y) >= t[2] + r);
+    let at = p;
+    search: for (const d of [0, 25, 45, 65, 85, 105]) for (let k = 0; k < (d ? 12 : 1); k++) {
+      const x = cx + d * u * Math.cos(k * Math.PI / 6), y = cy + d * u * Math.sin(k * Math.PI / 6);
+      if (free(x, y)) { at = [x, y]; break search; }
+    }
+    taken.push([...at, r]);
+    return { id, x: at[0], y: at[1], r };
+  };
+  return { sites: (o.sites || []).map(s => put(s.id, F.P(s.x, s.y), 36 * u)),
+    spawns: Object.entries(o.spawns || {}).map(([side, p]) => put(side === "attacker" ? "ATK" : "DEF", F.P(p[0], p[1]), 32 * u)) };
 }
-function mapSVG(o, layers = "", { paper = false, pad = 26, label = "Map", interactive = false } = {}) {
+function placeLabels(o, paper, avoid) {
+  const u = o._f.unit, ink = paper ? "#5B6267" : "var(--muted)";   // site letters: 3:1 on the map, enough for large text
+  const { sites, spawns } = letterSpots(o, avoid);
+  return sites.map(s => `<text x="${s.x}" y="${s.y + 26 * u}" text-anchor="middle" font-family="IBM Plex Sans, system-ui, sans-serif" font-size="${78 * u}" font-weight="700" fill="${ink}" fill-opacity="${paper ? ".8" : ".66"}">${s.id}</text>`).join("")
+    + spawns.map(s => `<text x="${s.x}" y="${s.y + 9 * u}" text-anchor="middle" ${MONO} font-size="${26 * u}" letter-spacing="${3 * u}" fill="${ink}">${s.id}</text>`).join("");
+}
+/** The circles that markers cover: [x, y, radius] on the drawing. */
+function circles(o, items, radius) {
+  const F = o._f || (o._f = frameOf(o));
+  return items.map(i => [...F.P(i.x, i.y), radius(i) * F.unit]);
+}
+const setupRadius = s => 14 + 46 * Math.min(1, s.share);
+const setupCircles = (o, list) => circles(o, list, setupRadius);
+const heatRadius = (h, max) => 16 + 36 * Math.max(0.18, h.rounds / max);
+const heatCircles = (o, holds, max) => circles(o, holds, h => heatRadius(h, max));
+function mapSVG(o, layers = "", { paper = false, pad = 26, label = "Map", interactive = false, avoid = [] } = {}) {
   const F = o._f || (o._f = frameOf(o));
   const [x0, y0, x1, y1] = F.bb;
   const box = `${x0 - pad} ${y0 - pad} ${x1 - x0 + 2 * pad} ${y1 - y0 + 2 * pad}`;
-  const base = `<path d="${o.paths.join(" ")}" fill="${paper ? "#E4DFD4" : "var(--map-fill)"}" fill-rule="evenodd" stroke="${paper ? "#9AA0A3" : "var(--map-edge)"}" stroke-width="${2.2 * F.unit}" stroke-linejoin="round"/>${placeLabels(o, paper)}`;
+  const base = `<path d="${o.paths.join(" ")}" fill="${paper ? "#E4DFD4" : "var(--map-fill)"}" fill-rule="evenodd" stroke="${paper ? "#9AA0A3" : "var(--map-edge)"}" stroke-width="${2.2 * F.unit}" stroke-linejoin="round"/>${placeLabels(o, paper, avoid)}`;
   if (interactive) return `<svg role="group" aria-label="${esc(label)}" viewBox="${box}" xmlns="http://www.w3.org/2000/svg"><svg role="img" aria-label="${esc(label)}" x="${x0 - pad}" y="${y0 - pad}" width="100%" height="100%" viewBox="${box}">${base}</svg>${layers}</svg>`;
   return `<svg role="img" aria-label="${esc(label)}" viewBox="${box}" xmlns="http://www.w3.org/2000/svg">${base}${layers}</svg>`;
 }
@@ -108,10 +132,11 @@ function setupLayer(o, list, color, selIdx = -1, labels = 4, paper = false, inte
     placed.push([cx + r + 10 * u, cy - h / 2, w, h]);
     return [cx + r + 10 * u, cy - h / 2];
   };
-  list.forEach(s => { const [cx, cy] = F.P(s.x, s.y); const r = (14 + 46 * Math.min(1, s.share)) * u; placed.push([cx - r, cy - r, 2 * r, 2 * r]); });
+  const rings = setupCircles(o, list), letters = letterSpots(o, rings);
+  for (const [cx, cy, r] of [...rings, ...[...letters.sites, ...letters.spawns].map(l => [l.x, l.y, l.r])]) placed.push([cx - r, cy - r, 2 * r, 2 * r]);
   return list.map((s, i) => {
     const [cx, cy] = F.P(s.x, s.y);
-    const r = (14 + 46 * Math.min(1, s.share)) * u;
+    const r = setupRadius(s) * u;
     const dash = s.rounds < 4 ? ` stroke-dasharray="${5 * u} ${4 * u}"` : "";
     let tick = "";
     if (s.aim != null) {
@@ -139,7 +164,7 @@ function heatLayer(o, holds, color, max) {
   return holds.map(h => {
     const [cx, cy] = F.P(h.x, h.y);
     const a = Math.max(0.18, h.rounds / max);
-    return `<circle cx="${cx}" cy="${cy}" r="${(16 + 36 * a) * u}" fill="${color}" fill-opacity="${(0.16 + 0.45 * a).toFixed(2)}"/><circle cx="${cx}" cy="${cy}" r="${(6 + 8 * a) * u}" fill="${color}" fill-opacity="${(0.55 + 0.45 * a).toFixed(2)}"/>`;
+    return `<circle cx="${cx}" cy="${cy}" r="${heatRadius(h, max) * u}" fill="${color}" fill-opacity="${(0.16 + 0.45 * a).toFixed(2)}"/><circle cx="${cx}" cy="${cy}" r="${(6 + 8 * a) * u}" fill="${color}" fill-opacity="${(0.55 + 0.45 * a).toFixed(2)}"/>`;
   }).join("");
 }
 function killLayer(o, kills, color) {
@@ -299,7 +324,7 @@ async function viewUtil(main) {
       ${seg("cats", [["placeable", "Placeables"], ["recon", "Recon"], ["smoke", "Smokes"], ["stall", "Stall"], ["flash", "Flashes"]], isUs() ? "self" : "")}
       <span class="sp"></span>${DEMO ? "" : `<a class="btn" id="export-csv" href="/api/setups.csv?${esc(setupQuery)}">Export CSV</a>`}</div>
     ${keys.length ? filterRow(keys, flt, played, s.maps, s.rounds) : ""}
-    <div class="work"><div class="mapbox">${empty || mapSVG(o, setupLayer(o, list, col, list.indexOf(sel), 4, false, true), { label: `${cap(state.map)}, ${sideLabel} setups, ${list.length} spots`, interactive: true })}
+    <div class="work"><div class="mapbox">${empty || mapSVG(o, setupLayer(o, list, col, list.indexOf(sel), 4, false, true), { avoid: setupCircles(o, list), label: `${cap(state.map)}, ${sideLabel} setups, ${list.length} spots`, interactive: true })}
       <div class="legend over">ring = share of ${sideLabel} rounds · tick = aim · dashed = under 4 rounds</div></div>
     <div class="side"><div class="pane"><h4>Repeated setups · ${cap(state.map)} ${sideLabel}</h4>${rows || '<div class="sub">none</div>'}
       <div class="ev" style="margin-top:8px">${s.casts} casts in ${s.rounds} rounds · ${fmtDate(s.first)} – ${fmtDate(s.last)}</div></div>${detail}</div></div>`;
@@ -330,8 +355,9 @@ async function viewOp(main) {
   const sideLabel = state.side === "defender" ? "defence" : "attack";
   const all = Object.values(op.holds).flatMap(w => w.holds);
   const max = Math.max(1, ...all.map(h => h.rounds));
+  const spotMax = Math.max(4, ...(op.kill_spots || []).map(k => k.rounds));
   const mini = (k, label) => { const w = op.holds[k] || { rounds: 0, holds: [] };
-    return `<div class="mini"><div class="k">${label} · ${w.rounds} rounds</div>${mapSVG(o, heatLayer(o, w.holds, col, max), { label: `${cap(state.map)}, ${sideLabel} ${gun} holds, ${label}, ${w.rounds} rounds` })}</div>`; };
+    return `<div class="mini"><div class="k">${label} · ${w.rounds} rounds</div>${mapSVG(o, heatLayer(o, w.holds, col, max), { avoid: heatCircles(o, w.holds, max), label: `${cap(state.map)}, ${sideLabel} ${gun} holds, ${label}, ${w.rounds} rounds` })}</div>`; };
   const bars = op.by_player.slice(0, 5).map(([n, c]) => `<div class="b"><span>${esc(n)}</span><span class="t"><i style="width:${pct(c, op.rounds_with)}%;background:${col}"></i></span><span class="ev"><b>${c}</b>/${op.rounds_with}</span></div>`).join("");
   const agents = (op.by_agent || []).slice(0, 4).map(([a, c]) => `${esc(agentName(a))} <b>${c}</b>`).join(" · ");
   const types = ["pistol", "eco", "half", "full"].filter(t => op.by_round_type[t]).map(t => { const v = op.by_round_type[t];
@@ -341,7 +367,7 @@ async function viewOp(main) {
   main.innerHTML = `<div class="bar"><span class="title">Operator</span>${mapSelect(pool)}${seg("side", SIDES, isUs() ? "self" : "")}</div>
     ${filterRow(keys, flt, played, op.maps, op.rounds)}
     <div class="work"><div class="minis">${mini("0-20", "0–20 s")}${mini("20-40", "20–40 s")}${mini("40+", "40 s +, pre-plant")}
-      <div class="mini"><div class="k">${gun} kills · ${op.kills ? op.kills.length : op.kill_count}</div>${mapSVG(o, op.kills ? killLayer(o, op.kills, col) : heatLayer(o, op.kill_spots, col, Math.max(4, ...op.kill_spots.map(k => k.rounds))), { label: `${cap(state.map)}, ${sideLabel} ${gun} kills, ${op.kills ? op.kills.length : op.kill_count} kills` })}</div></div>
+      <div class="mini"><div class="k">${gun} kills · ${op.kills ? op.kills.length : op.kill_count}</div>${mapSVG(o, op.kills ? killLayer(o, op.kills, col) : heatLayer(o, op.kill_spots, col, spotMax), { avoid: op.kills ? circles(o, op.kills, () => 8) : heatCircles(o, op.kill_spots, spotMax), label: `${cap(state.map)}, ${sideLabel} ${gun} kills, ${op.kills ? op.kills.length : op.kill_count} kills` })}</div></div>
     <div class="side"><div class="pane"><h4>Who carries it</h4><div class="ev" style="margin-bottom:10px">${gun} in <b>${op.rounds_with}</b> of <b>${op.rounds}</b> ${sideLabel} rounds · ${pct(op.rounds_with, op.rounds)}%</div><div class="bars">${bars || '<span class="sub">not carried in these rounds</span>'}</div>
       ${agents ? `<div class="ev" style="margin-top:10px">as ${agents}</div>` : ""}
       <div class="ev" style="margin-top:${agents ? 4 : 10}px">${one ? "" : `${op.switches} change${op.switches === 1 ? "" : "s"} of holder between rounds · `}${op.mid_round_pickups} mid-round pick-up${op.mid_round_pickups === 1 ? "" : "s"}</div></div>
@@ -378,7 +404,7 @@ async function viewFind(main) {
   const [o, fd] = await Promise.all([api(`/api/outline/${state.map}`), api("/api/findings", { team: state.team, map: state.map })]);
   const col = accent(), self = isUs();
   const cards = fd.findings.map(f => {
-    const vis = f.points && f.points.length ? mapSVG(o, markerLayer(o, f.points, col, f.aim), { pad: 40, label: `${cap(state.map)}, ${f.title}` }) : f.kind === "side" ? sideBars(f, col) : statBox(f, col);
+    const vis = f.points && f.points.length ? mapSVG(o, markerLayer(o, f.points, col, f.aim), { pad: 40, avoid: circles(o, f.points.map(p => ({ x: p[0], y: p[1] })), () => 85), label: `${cap(state.map)}, ${f.title}` }) : f.kind === "side" ? sideBars(f, col) : statBox(f, col);
     const label = self ? "An opponent would" : "Counter";
     const thin = f.of < 20 ? ` <span class="chip low">small sample</span>` : "";
     return `<div class="finding ${self ? "self" : ""}"><div><div class="s"><b>${esc(f.title)}</b></div>
@@ -407,15 +433,16 @@ async function viewCard(main) {
   const ink = isUs() ? "#1F6FA8" : "#C2571F";
   const m = pool.maps.find(x => x.map === state.map) || { maps: 0, wins: 0 };
   const h = (op.holds["0-20"] || { holds: [] }).holds;
+  const hMax = Math.max(1, ...h.map(x => x.rounds));
   const list = fd.findings.slice(0, 6).map(f => `<li>${esc(f.title)} · <span class="ev"><b>${f.n}/${f.of}</b></span><div class="ev" style="font-size:12px">${esc(f.counter)}</div></li>`).join("");
   const top = (s) => s.setups.slice(0, 4).map((x, i) => `<li>${esc(x.abilities.slice(0, 2).map(a => a.name).join(" + "))} · <span class="ev"><b>${x.rounds}/${s.rounds}</b></span></li>`).join("");
   main.innerHTML = `<div class="bar noprint"><span class="title">Print card</span>${mapSelect(pool)}<span class="sp"></span><button type="button" class="btn" id="doprint">Print</button></div>
     <div class="paper" id="card"><h5>${esc(pool.team)} · ${cap(state.map)} · scouting card</h5>
       <div class="pm">${m.maps} maps (${m.wins}–${m.maps - m.wins}) · ${sd.rounds} defence and ${sa.rounds} attack rounds · ${fmtDate(sd.first)} – ${fmtDate(sd.last)} · numbers are rounds seen / rounds played</div>
       <div class="cols">
-        <div class="pc"><div class="k">Defence setups</div>${mapSVG(o, setupLayer(o, sd.setups.slice(0, 4), ink, -1, 0, true), { paper: true, label: `${cap(state.map)}, defence setups, ${Math.min(4, sd.setups.length)} spots` })}<ol>${top(sd)}</ol></div>
-        <div class="pc"><div class="k">Attack setups</div>${mapSVG(o, setupLayer(o, sa.setups.slice(0, 4), ink, -1, 0, true), { paper: true, label: `${cap(state.map)}, attack setups, ${Math.min(4, sa.setups.length)} spots` })}<ol>${top(sa)}</ol></div>
-        <div class="pc"><div class="k">Operator on defence · first 20 s</div>${op.rounds_with >= 3 ? mapSVG(o, heatLayer(o, h, ink, Math.max(1, ...h.map(x => x.rounds))), { paper: true, label: `${cap(state.map)}, defence Operator holds, first 20 seconds` }) : mapSVG(o, "", { paper: true, label: `${cap(state.map)}, no Operator holds mapped` }) + '<div class="ev">Too few Operator rounds to map where it is held.</div>'}
+        <div class="pc"><div class="k">Defence setups</div>${mapSVG(o, setupLayer(o, sd.setups.slice(0, 4), ink, -1, 0, true), { paper: true, avoid: setupCircles(o, sd.setups.slice(0, 4)), label: `${cap(state.map)}, defence setups, ${Math.min(4, sd.setups.length)} spots` })}<ol>${top(sd)}</ol></div>
+        <div class="pc"><div class="k">Attack setups</div>${mapSVG(o, setupLayer(o, sa.setups.slice(0, 4), ink, -1, 0, true), { paper: true, avoid: setupCircles(o, sa.setups.slice(0, 4)), label: `${cap(state.map)}, attack setups, ${Math.min(4, sa.setups.length)} spots` })}<ol>${top(sa)}</ol></div>
+        <div class="pc"><div class="k">Operator on defence · first 20 s</div>${op.rounds_with >= 3 ? mapSVG(o, heatLayer(o, h, ink, hMax), { paper: true, avoid: heatCircles(o, h, hMax), label: `${cap(state.map)}, defence Operator holds, first 20 seconds` }) : mapSVG(o, "", { paper: true, label: `${cap(state.map)}, no Operator holds mapped` }) + '<div class="ev">Too few Operator rounds to map where it is held.</div>'}
           <div class="ev" style="margin-top:6px">Operator in <b>${op.rounds_with}/${op.rounds}</b> defence rounds${op.by_player.length ? " · " + esc(op.by_player.slice(0, 2).map(([n, c]) => `${n} ${c}`).join(", ")) : ""}</div></div>
       </div>
       <div class="pc" style="margin-top:18px"><div class="k">What to prepare</div><ol class="two">${list}</ol></div>

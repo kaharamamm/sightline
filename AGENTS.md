@@ -21,7 +21,7 @@ hackathon, Category 1 (submissions close 12-01-2027 22:00 Istanbul time). What i
   (Utility) and Odin (Operator). The demo has an answer for each filter alone (opening window only on Utility); a full
   export takes about half an hour.
 - `AI_SHOWCASE.md` (the bonus prize entry) is a draft: only things that really happened go in it.
-- Next: some map letters sit under markers, finish `AI_SHOWCASE.md`, make the repository public (owner's yes), demo
+- Next: finish `AI_SHOWCASE.md`, make the repository public (owner's yes), demo
   video, Devpost entry (the owner submits).
 
 ## Rules
