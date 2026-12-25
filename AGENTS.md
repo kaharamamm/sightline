@@ -13,7 +13,7 @@ hackathon, Category 1 (submissions close 12-01-2027 22:00 Istanbul time). What i
   not settled that the data licence allows them on a public page). It must stay online until judging ends, 04-02-2027.
 - The board works with the keyboard, names its maps and controls for screen readers, and works in small windows (map and
   list side by side down to 861 px, one scrolling column below that, phones included). The online demo has the screens
-  and numbers of commit b3c5783 (published 25-12-2026).
+  and numbers of commit cf364f8 (published 25-12-2026).
 - The numbers were corrected on 25-12-2026: restarted, void and replayed rounds are left out when the index is built, and
   Operator holds stop at the holder's death. An index built before commit 443f1a6 must be rebuilt (`sightline doctor` says
   so).
@@ -21,8 +21,10 @@ hackathon, Category 1 (submissions close 12-01-2027 22:00 Istanbul time). What i
   (Utility) and Odin (Operator). The demo has an answer for each filter alone (opening window only on Utility); a full
   export takes about half an hour.
 - `AI_SHOWCASE.md` (the bonus prize entry) is a draft: only things that really happened go in it.
-- Next: finish `AI_SHOWCASE.md`, make the repository public (owner's yes), demo
-  video, Devpost entry (the owner submits).
+- The demo video (about two minutes, English narration) is made outside this repository; its first version waits for the
+  owner's verdict.
+- Next: finish `AI_SHOWCASE.md`, make the repository public (owner's yes), video on YouTube (the owner uploads), Devpost
+  entry (the owner submits).
 
 ## Rules
 
