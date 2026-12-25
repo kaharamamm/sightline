@@ -21,6 +21,10 @@ hackathon, Category 1 (submissions close 12-01-2027 22:00 Istanbul time). What i
 - The same question must always give the same answer: queries that feed clustering have an explicit order.
 - No AI credits in commits, pull requests or docs, except in `AI_SHOWCASE.md`, which the hackathon asks for.
 
+- Read [.junie/guidelines.md](.junie/guidelines.md) too, whatever tool you are: the data licence rules, the clock and
+  units used in the code, and the look of the screens. (Junie skips that file on its own when this one exists.)
+- Tests never read the licensed data, except the ability check, which skips itself when the index is absent.
+
 ## Where things are
 
 | Path | What |
