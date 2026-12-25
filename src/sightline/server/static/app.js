@@ -405,7 +405,7 @@ async function viewFind(main) {
   const col = accent(), self = isUs();
   const cards = fd.findings.map(f => {
     const vis = f.points && f.points.length ? mapSVG(o, markerLayer(o, f.points, col, f.aim), { pad: 40, avoid: circles(o, f.points.map(p => ({ x: p[0], y: p[1] })), () => 85), label: `${cap(state.map)}, ${f.title}` }) : f.kind === "side" ? sideBars(f, col) : statBox(f, col);
-    const label = self ? "An opponent would" : "Counter";
+    const label = self ? "An opponent's plan" : "Counter";
     const thin = f.of < 20 ? ` <span class="chip low">small sample</span>` : "";
     return `<div class="finding ${self ? "self" : ""}"><div><div class="s"><b>${esc(f.title)}</b></div>
       <div style="margin-top:6px;font-size:14px;color:#C9D1D7">${esc(f.text)}</div>
