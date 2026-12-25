@@ -8,11 +8,11 @@ with the sample behind every number:
   same numbers for Cloud9 with our edge per map.
 - **Utility:** repeated utility setups (placeables first, then recon, smokes, stall, flashes):
   where, by whom, aimed which way, in how many of the team's rounds, and how that compares with
-  every other team at the same spot. Filter by side, time, buy type, player and recent form; click
-  any round behind a number to replay it on the map, with keyboard controls. Export the filtered
-  setup aggregates as CSV on the local board.
-- **Operator:** how often the team has one, who carries it, by buy type, where it is held at
-  0–20 s, 20–40 s and 40 s+, mid-round pick-ups and kill spots.
+  every other team at the same spot. Filter by side, time, buy type, single ability, agent,
+  player, composition, patch and recent form; click any round behind a number to replay it on the
+  map, with keyboard controls. Export the filtered setup aggregates as CSV on the local board.
+- **Operator (or Odin):** how often the team has one, which player and agent carries it, by buy type, where it is held at
+  0–20 s, 20–40 s and 40 s+, mid-round pick-ups and kill spots. The same filters apply.
 - **Findings:** the strongest tendencies as plain sentences, each with its evidence and a counter.
 - **Print card:** one page per map for the team room.
 - **Self-scout:** pick Cloud9 or Cloud9 GC to see what an opponent can read about us (drawn in blue).
@@ -55,8 +55,8 @@ uv run sightline export --index ../sightline-index --out ../sightline-demo --tea
 `export` writes the board for the teams you name as plain files that any static host can serve. It
 carries results, not event data: setups, Operator holds and kill spots are centres with counts, and
 only a few named rounds (`--rounds`, 6 by default, 0 for none) can be replayed, at one position per
-second. The demo leaves out the player and recent-form filters, and offers buy types for the opening
-window only. CSV export needs the local server and is not available in the static demo.
+second. Every answer in the demo is computed beforehand, so it takes one filter at a time
+instead of any combination, and on the Utility board only for the opening window. CSV export needs the local server and is not available in the static demo.
 
 ## How it works
 

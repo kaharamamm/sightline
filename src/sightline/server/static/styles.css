@@ -42,6 +42,10 @@ body{margin:0;background:#0A0E11;color:var(--text);font:15px/1.5 var(--sans)}
 .bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .bar .title{font-size:20px;font-weight:600;margin-right:6px}
 .bar .sp{flex:1}
+.filters{gap:8px;margin-top:-4px}
+.filters select{max-width:132px;text-overflow:ellipsis;color:var(--muted)}
+.filters select.on{color:var(--text);border-color:var(--opp)}
+.self .filters select.on{border-color:var(--self)}
 .work{display:grid;grid-template-columns:1fr 330px;gap:16px;flex:1}
 .mapbox{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);position:relative;display:flex;align-items:center;justify-content:center;padding:10px}
 .mapbox svg{width:100%;height:auto;max-height:600px}

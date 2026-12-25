@@ -63,6 +63,7 @@ def cluster(xy: np.ndarray, radius: float = RADIUS) -> np.ndarray:
 def _casts_sql(store: Store, cats, window, team_cond: str, extra_cond: list[str]):
     ab = _ability_list(cats)
     marks = ",".join("?" * len(ab))
+    ability_cond = f"c.ability IN ({marks})" if ab else "FALSE"
     return f"""
         SELECT c.game_id, c.round, c.t, c.phase, c.ability, c.x, c.y, c.dx, c.dy, c.player,
                p.name AS player_name, p.agent, p.team_id, g.series_id, g.game_number, g.started_at, g.patch,
@@ -71,7 +72,7 @@ def _casts_sql(store: Store, cats, window, team_cond: str, extra_cond: list[str]
         JOIN players p ON p.game_id = c.game_id AND p.player_id = c.player
         JOIN rounds r ON r.game_id = c.game_id AND r.round = c.round AND r.team_id = p.team_id
         JOIN games g ON g.game_id = c.game_id
-        WHERE g.map = ? AND r.side = ? AND {WINDOWS.get(window, 'TRUE')} AND c.ability IN ({marks})
+        WHERE g.map = ? AND r.side = ? AND {WINDOWS.get(window, 'TRUE')} AND {ability_cond}
           AND {team_cond} {''.join(' AND ' + e for e in extra_cond)}
     """, ab
 
@@ -83,11 +84,34 @@ def side_rounds(store: Store, map_name, side, team_cond, cond, params):
     return store.q(sql, [map_name, side, *params])[0]
 
 
+def _league(store: Store, team_id, map_name, side, window, cats, round_type, patch, opponent, agent, ability):
+    """All other teams' rounds, and where and in which round each of their casts was."""
+    key = (team_id, map_name, side, window, cats, round_type, patch, opponent, agent, ability)
+    if store.memo is not None and key in store.memo:
+        return store.memo[key]
+    cond, params = Store.round_filter("r", round_type, patch, opponent=opponent, agent=agent)
+    n = side_rounds(store, map_name, side, "r.team_id <> ?", cond, [team_id, *params])["n"]
+    for column, value in (("p.agent", agent), ("c.ability", ability)):
+        if value:
+            cond.append(f"{column} = ?"); params.append(value)
+    sql, ab = _casts_sql(store, cats, window, "r.team_id <> ?", cond)
+    rows = store.con.execute(f"SELECT x, y, game_id, round, team_id FROM ({sql})",
+                             [map_name, side, *ab, team_id, *params]).fetchall()
+    tree = cKDTree(np.array([r[:2] for r in rows], float)) if rows else None
+    res = (n, tree, [r[2:] for r in rows])
+    if store.memo is not None:
+        store.memo[key] = res
+    return res
+
+
 def setups(store: Store, team_id: str, map_name: str, side: str = "defender", window: str = "setup",
            cats=("placeable",), round_type=None, patch=None, agent=None, player=None, opponent=None,
-           limit: int = 12, baseline: bool = True, last: int | None = None) -> dict:
+           limit: int = 12, baseline: bool = True, last: int | None = None, comp=None, ability=None) -> dict:
+    """Cluster eligible casts; the league baseline uses agent, ability, patch, round type and
+    opponent, but not the chosen team's composition, player or recent-map limit."""
     cond, params = Store.round_filter("r", round_type, patch, opponent=opponent,
-                                      last=last, team_id=team_id, map_name=map_name)
+                                      last=last, team_id=team_id, map_name=map_name,
+                                      agent=agent, player=player, comp=comp)
     base = side_rounds(store, map_name, side, "r.team_id = ?", cond, [team_id, *params])
     extra = list(cond)
     xp = list(params)
@@ -95,6 +119,8 @@ def setups(store: Store, team_id: str, map_name: str, side: str = "defender", wi
         extra.append("p.agent = ?"); xp.append(agent)
     if player:
         extra.append("p.player_id = ?"); xp.append(player)
+    if ability:
+        extra.append("c.ability = ?"); xp.append(ability)
     sql, ab = _casts_sql(store, cats, window, "r.team_id = ?", extra)
     # clustering starts from the first of equally dense points, so the order must not vary between runs
     rows = store.q(sql + " ORDER BY g.started_at, c.game_id, c.round, c.t, c.player, c.ability, c.x, c.y",
@@ -148,17 +174,12 @@ def setups(store: Store, team_id: str, map_name: str, side: str = "defender", wi
     res = [s for s in res if s["rounds"] >= 3][:limit]
 
     if baseline and res:
-        bcond, bparams = Store.round_filter("r", round_type, patch, opponent=opponent)
-        lb = side_rounds(store, map_name, side, "r.team_id <> ?", bcond, [team_id, *bparams])
-        bsql, bab = _casts_sql(store, cats, window, "r.team_id <> ?", bcond)
-        brows = store.con.execute(
-            f"SELECT x, y, game_id, round, team_id FROM ({bsql})", [map_name, side, *bab, team_id, *bparams]).fetchall()
-        if lb["n"]:         # without other teams' rounds there is no baseline; with rounds but no casts it is 0
-            tree = cKDTree(np.array([[r[0], r[1]] for r in brows], float)) if brows else None
+        n, tree, keys = _league(store, team_id, map_name, side, window, tuple(cats), round_type, patch, opponent,
+                                agent, ability)
+        if n:               # without other teams' rounds there is no baseline; with rounds but no casts it is 0
             for s in res:
                 idx = tree.query_ball_point([s["x"], s["y"]], RADIUS) if tree else []
-                keys = {(brows[i][2], brows[i][3], brows[i][4]) for i in idx}
-                s["league_share"] = len(keys) / lb["n"]
-                s["league_rounds"] = lb["n"]
+                s["league_share"] = len({keys[i] for i in idx}) / n
+                s["league_rounds"] = n
     out["setups"] = res
     return out

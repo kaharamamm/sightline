@@ -99,10 +99,10 @@ def create_app(index: Path) -> FastAPI:
     def api_setups(team: str, map: str, side: str = "defender", window: str = "setup",
                    cats: str = "placeable", round_type: str | None = None, patch: str | None = None,
                    agent: str | None = None, player: str | None = None, baseline: bool = True,
-                   last: int | None = None):
+                   last: int | None = None, comp: str | None = None, ability: str | None = None):
         res = dict(cached(setups, team, map, side, window, tuple(c for c in cats.split(",") if c),
                           round_type or None, patch or None, agent or None, player or None, None, 12, baseline,
-                          last or None))
+                          last or None, comp or None, ability or None))
         res["team"] = team_name(team)
         return res
 
@@ -110,8 +110,8 @@ def create_app(index: Path) -> FastAPI:
     def api_setups_csv(team: str, map: str, side: str = "defender", window: str = "setup",
                        cats: str = "placeable", round_type: str | None = None, patch: str | None = None,
                        agent: str | None = None, player: str | None = None, baseline: bool = True,
-                       last: int | None = None):
-        res = api_setups(team, map, side, window, cats, round_type, patch, agent, player, baseline, last)
+                       last: int | None = None, comp: str | None = None, ability: str | None = None):
+        res = api_setups(team, map, side, window, cats, round_type, patch, agent, player, baseline, last, comp, ability)
         filename = "sightline-" + "-".join(_filename_part(x) for x in (res["team"], map, side)) + ".csv"
         # the byte order mark tells Excel the file is UTF-8 (player and team names have accents)
         return Response("\ufeff" + setups_csv(res), media_type="text/csv",
@@ -119,8 +119,13 @@ def create_app(index: Path) -> FastAPI:
 
     @app.get("/api/operator")
     def api_operator(team: str, map: str, side: str = "defender", weapon: str = "operator",
-                     round_type: str | None = None, patch: str | None = None, last: int | None = None):
-        res = dict(cached(operator, team, map, side, weapon, round_type or None, patch or None, None, last or None))
+                     round_type: str | None = None, patch: str | None = None, last: int | None = None,
+                     agent: str | None = None, player: str | None = None, comp: str | None = None):
+        weapon = weapon or "operator"
+        if weapon not in ("operator", "odin"):
+            raise HTTPException(422, "weapon must be operator or odin")
+        res = dict(cached(operator, team, map, side, weapon, round_type or None, patch or None, None, last or None,
+                          agent or None, player or None, comp or None))
         res["team"] = team_name(team)
         return res
 

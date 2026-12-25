@@ -20,6 +20,7 @@ from sightline.analysis.setups import setups
 from sightline.analysis.store import Store
 from sightline.ingest.build import compact
 from sightline.server import app as server_app
+from sightline.server import queries
 from sightline.server.app import create_app
 
 from synthetic import make_index
@@ -81,12 +82,156 @@ def test_findings(store):
 
 def change(index, table, where, edit):
     """Rewrite one table of a made-up index: ``edit`` gets the rows that match and returns the new ones."""
-    for path in (index / table).glob("*.parquet"):
+    paths = [index / "games.parquet"] if table == "games" else (index / table).glob("*.parquet")
+    for path in paths:
         with path.open("rb") as f:
             t = pq.ParquetFile(f).read()
         rows = t.to_pylist()
         hit = [r for r in rows if where(r)]
         pq.write_table(pa.Table.from_pylist([r for r in rows if not where(r)] + edit(hit), schema=t.schema), path)
+
+
+@pytest.fixture
+def varied_index(tmp_path):
+    idx = make_index(tmp_path / "index")
+    change(idx, "players", lambda r: r["game_id"] == "g1" and r["player_id"] == "T1-p1",
+           lambda rows: [dict(r, player_id="T1-new", name="T1-new", agent="killjoy") for r in rows])
+    change(idx, "casts", lambda r: r["game_id"] == "g1" and r["player"] == "T1-p1",
+           lambda rows: [dict(r, player="T1-new", ability="turret") for r in rows])
+    change(idx, "positions", lambda r: r["game_id"] == "g1" and r["player_id"] == "T1-p1",
+           lambda rows: [dict(r, player_id="T1-new") for r in rows])
+    change(idx, "players", lambda r: r["game_id"] == "g1" and r["player_id"] == "T2-p1",
+           lambda rows: [dict(r, agent="killjoy") for r in rows])
+    change(idx, "players", lambda r: r["game_id"] == "g4" and r["player_id"] == "T3-p1",
+           lambda rows: [dict(r, agent="killjoy") for r in rows])
+    change(idx, "casts", lambda r: r["game_id"] == "g2" and r["player"] == "T2-p1",
+           lambda rows: [dict(r, ability="spycam" if r["round"] <= 6 else "trapwire",
+                              x=2000.0, y=2000.0) for r in rows] +
+                        [dict(r, player="T2-p2", ability="trapwire", x=2000.0, y=2000.0)
+                         for r in rows if r["round"] <= 6])
+    return idx
+
+
+def test_setup_eligible_rounds_and_baseline(varied_index):
+    store = Store(varied_index)
+    comp = "cypher,jett,omen,sage,sova"
+    for kwargs in ({"agent": "cypher"}, {"player": "T1-p1"}, {"comp": comp}):
+        result = setups(store, T1, "testmap", **kwargs)
+        assert (result["maps"], result["rounds"], result["casts"]) == (2, 24, 20)
+        assert result["setups"][0]["share"] == 20 / 24
+    result = setups(store, T1, "testmap", agent="cypher", player="T1-p1", comp=comp, ability="trapwire")
+    assert result["setups"][0]["league_rounds"] == 36
+    assert result["setups"][0]["league_share"] == 5 / 36
+    result = setups(store, "2", "testmap", agent="cypher", ability="trapwire", opponent="1", round_type="full",
+                    patch="1.0")
+    assert (result["setups"][0]["league_rounds"], result["setups"][0]["league_share"]) == (11, 0.0)
+    both = setups(store, T1, "testmap", agent="cypher", ability="spycam")
+    assert both["rounds"] == 24 and both["casts"] == 0
+    assert setups(store, T1, "testmap", ability="recon-bolt")["casts"] == 0
+    assert setups(store, T1, "testmap", cats=("recon",), ability="trapwire")["casts"] == 0
+    assert setups(store, T1, "testmap", cats=(), ability="trapwire")["casts"] == 0
+    assert setups(store, T1, "testmap", comp="cypher,jett")["rounds"] == 0
+
+
+def test_agent_and_player_together_mean_this_player_on_this_agent(varied_index):
+    """In g1 the player is on another agent and a teammate is on this one: that map must not count."""
+    change(varied_index, "players", lambda r: r["game_id"] == "g1" and r["player_id"] in ("T1-p2", "T1-p3"),
+           lambda rows: [dict(r, agent="omen" if r["player_id"] == "T1-p2" else "jett") for r in rows])
+    store = Store(varied_index)
+    assert setups(store, T1, "testmap", agent="jett")["rounds"] == 36
+    assert setups(store, T1, "testmap", agent="jett", player="T1-p2")["rounds"] == 24
+    profile = operator(store, T1, "testmap", agent="jett", player="T1-p2")
+    assert (profile["maps"], profile["rounds"], profile["rounds_with"]) == (2, 24, 12)
+
+
+def test_filter_metadata_counts_and_patch_order(varied_index):
+    change(varied_index, "games", lambda r: True,
+           lambda rows: [dict(r, patch={"g1": "10.09", "g2": "10.10", "g3": "9.11", "g4": "99.0"}[r["game_id"]])
+                         for r in rows])
+    assert queries.filters(Store(varied_index), T1, "testmap")["patches"] == [
+        {"id": "10.10", "maps": 1}, {"id": "10.09", "maps": 1}, {"id": "9.11", "maps": 1}]
+    change(varied_index, "rounds", lambda r: r["game_id"] == "g3", lambda rows: [])
+    change(varied_index, "players", lambda r: r["game_id"] == "g2" and r["player_id"] == "T1-p5",
+           lambda rows: [dict(r, agent="") for r in rows])
+    change(varied_index, "players", lambda r: r["game_id"] == "g2" and r["player_id"] == "T1-p2",
+           lambda rows: rows + [dict(r, player_id="T1-extra", name="T1-extra") for r in rows])
+    change(varied_index, "casts", lambda r: r["game_id"] == "g2" and r["player"] == "T1-p1",
+           lambda rows: rows + rows[:1] + [dict(r, ability="recon-bolt") for r in rows[:3]] +
+                        [dict(r, ability="lockdown") for r in rows[:2]])
+    f = queries.filters(Store(varied_index), T1, "testmap")
+    assert f["patches"] == [{"id": "10.10", "maps": 1}, {"id": "10.09", "maps": 1}]
+    assert f["agents"] == [{"id": a, "maps": 2} for a in ("jett", "omen", "sova")] + [
+        {"id": a, "maps": 1} for a in ("cypher", "killjoy", "sage")]
+    assert f["comps"] == [
+        {"id": "cypher,jett,omen,sova", "agents": ["cypher", "jett", "omen", "sova"], "maps": 1},
+        {"id": "jett,killjoy,omen,sage,sova", "agents": ["jett", "killjoy", "omen", "sage", "sova"], "maps": 1}]
+    assert f["abilities"] == [{"id": "trapwire", "name": "Trapwire", "category": "placeable", "rounds": 10},
+                              {"id": "turret", "name": "Turret", "category": "placeable", "rounds": 10},
+                              {"id": "recon-bolt", "name": "Recon Bolt", "category": "recon", "rounds": 3}]
+    assert next(p for p in f["players"] if p["id"] == "T1-p5")["agents"] == ["sage"]
+    assert next(p for p in f["players"] if p["id"] == "T1-p1")["maps"] == 1
+
+
+def test_unknown_composition_has_no_agents(varied_index):
+    change(varied_index, "players", lambda r: r["game_id"] == "g1" and r["team_id"] == T1,
+           lambda rows: [dict(r, agent=None if i == 0 else "  " if i == 1 else "")
+                         for i, r in enumerate(rows)])
+    f = queries.filters(Store(varied_index), T1, "testmap")
+    assert {c["id"]: (c["agents"], c["maps"]) for c in f["comps"]} == {
+        "": ([], 1), "cypher,jett,omen,sage,sova": (["cypher", "jett", "omen", "sage", "sova"], 2)}
+    assert next(p for p in f["players"] if p["id"] == "T1-new")["agents"] == []
+
+
+def test_operator_filters_holders_kills_pickups_and_weapon(varied_index):
+    change(varied_index, "players", lambda r: r["game_id"] == "g1" and r["player_id"] == "T1-p2",
+           lambda rows: [dict(r, agent="raze") for r in rows])
+    change(varied_index, "rounds", lambda r: r["game_id"] == "g1" and r["team_id"] == T1 and r["round"] in (2, 4, 8, 10),
+           lambda rows: [dict(r, op_holders=r["op_holders"] + (["T1-new"] if r["round"] == 2 else []),
+                              op_end=r["op_end"] + (["T1-new"] if r["round"] in (2, 4) else []),
+                              odin_holders=["T1-new"] if r["round"] == 8 else [],
+                              odin_end=["T1-new"] if r["round"] in (8, 10) else []) for r in rows])
+    change(varied_index, "kills", lambda r: r["game_id"] == "g1" and r["round"] in (6, 10),
+           lambda rows: rows + [dict(r, killer="T1-new", weapon="operator" if r["round"] == 6 else "odin")
+                                for r in rows])
+    store = Store(varied_index)
+    profile = operator(store, T1, "testmap")
+    assert dict(profile["by_agent"]) == {"jett": 12, "raze": 6, "killjoy": 1}
+    new = operator(store, T1, "testmap", agent="killjoy", player="T1-new")
+    assert (new["rounds"], new["rounds_with"], new["mid_round_pickups"]) == (12, 1, 2)
+    assert new["by_player"] == [("T1-new", 1)] and new["by_agent"] == [("killjoy", 1)]
+    assert len(new["kills"]) == 1 and new["holds"]["0-20"]["rounds"] == 1
+    jett = operator(store, T1, "testmap", agent="jett")
+    assert (jett["rounds"], jett["rounds_with"], len(jett["kills"])) == (24, 12, 12)
+    assert operator(store, T1, "testmap", player="T1-new", comp="cypher,jett,omen,sage,sova")["rounds"] == 0
+    odin = operator(store, T1, "testmap", weapon="odin", player="T1-new")
+    assert (odin["rounds"], odin["rounds_with"], odin["mid_round_pickups"], len(odin["kills"])) == (12, 1, 1, 1)
+    change(varied_index, "players", lambda r: r["game_id"] == "g1" and r["player_id"] == "T1-new",
+           lambda rows: [dict(r, agent="") for r in rows])
+    assert "" not in dict(operator(Store(varied_index), T1, "testmap")["by_agent"])
+
+
+def test_filter_api_and_cache(varied_index):
+    c = TestClient(create_app(varied_index))
+    base = {"team": T1, "map": "testmap"}
+    comp = "cypher,jett,omen,sage,sova"
+    assert c.get("/api/setups", params=base).json()["rounds"] == 36
+    params = {**base, "comp": comp, "ability": "trapwire", "agent": "cypher", "player": "T1-p1"}
+    result = c.get("/api/setups", params=params).json()
+    assert result["rounds"] == 24 and result["casts"] == 20
+    csv_result = c.get("/api/setups.csv", params=params)
+    row = next(csv.DictReader(io.StringIO(csv_text(csv_result))))
+    assert (row["rounds"], row["total_rounds"]) == ("20", "24")
+    assert c.get("/api/setups", params={**params, "ability": "turret"}).json()["casts"] == 0
+    empty_csv = c.get("/api/setups.csv", params={**params, "ability": "turret"})
+    assert empty_csv.status_code == 200 and not list(csv.DictReader(io.StringIO(csv_text(empty_csv))))
+    assert c.get("/api/setups", params={**base, "comp": "jett,killjoy,omen,sage,sova"}).json()["rounds"] == 12
+    assert c.get("/api/setups", params={**base, "comp": "", "ability": ""}).json()["rounds"] == 36
+    assert c.get("/api/operator", params={**base, "weapon": "vandal"}).status_code == 422
+    assert c.get("/api/operator", params={**base, "agent": "cypher"}).json()["rounds_with"] == 0
+    assert c.get("/api/operator", params={**base, "player": "T1-p2"}).json()["rounds_with"] == 18
+    assert c.get("/api/operator", params={**base, "comp": comp}).json()["rounds"] == 24
+    assert c.get("/api/operator", params={**base, "weapon": "odin"}).json()["rounds_with"] == 0
+    assert c.get("/api/operator", params={**base, "weapon": "", "agent": "", "player": "", "comp": ""}).json()["rounds_with"] == 18
 
 
 def test_a_dead_holder_holds_nothing(tmp_path):
@@ -279,6 +424,17 @@ def test_export_demo_has_results_but_no_event_data(index, tmp_path, monkeypatch)
     assert top["rounds"] == 30 and "points" not in top and len(top["refs"]) <= export.MAX_REFS
     ops = json.loads((out / "data" / T1 / "testmap" / "board.json").read_text(encoding="utf-8"))["operator"]
     assert "kills" not in ops["defender|"] and ops["defender|"]["rounds_with"]
+    # every value the board offers in a filter has its ready-made answer
+    folder = out / "data" / T1 / "testmap"
+    flt = json.loads((folder / "board.json").read_text(encoding="utf-8"))["filters"]
+    by = {k: json.loads((folder / f"defender-by-{k}.json").read_text(encoding="utf-8"))
+          for k in ("agent", "player", "comp", "patch", "ability", "last")}
+    op_by = json.loads((folder / "operator-by.json").read_text(encoding="utf-8"))
+    for key, plural in (("agent", "agents"), ("player", "players"), ("comp", "comps"), ("patch", "patches")):
+        for v in flt[plural]:
+            assert f"placeable|{v['id']}" in by[key] and f"defender|{key}|{v['id']}" in op_by
+    assert by["ability"]["placeable|trapwire"]["rounds"] == 36 and by["last"] == {}     # only 3 maps: no "last 3"
+    assert "defender|weapon|odin" in op_by and not any("kills" in v for v in op_by.values())
 
     rounds = list((out / "data" / "rounds").glob("*.json"))
     assert len(rounds) == 1                          # only the featured round carries positions
@@ -301,4 +457,6 @@ def test_focus_on_one_map_changes_nothing(index):
     for side in ("defender", "attacker"):
         assert setups(whole, T1, "testmap", side) == setups(one, T1, "testmap", side)
         assert operator(whole, T1, "testmap", side) == operator(one, T1, "testmap", side)
+        for kw in ({"player": "T1-p1"}, {"last": 1}, {"agent": "cypher"}, {"ability": "trapwire"}):   # kept baselines
+            assert setups(whole, T1, "testmap", side, **kw) == setups(one, T1, "testmap", side, **kw)
     assert findings(whole, T1, "testmap") == findings(one, T1, "testmap")

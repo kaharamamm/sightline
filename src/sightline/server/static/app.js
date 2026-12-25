@@ -7,7 +7,7 @@ const OPP = "#F0A04B", SELF = "#4DA8E8";
 const US = ["Cloud9", "Cloud9 GC"];
 
 const state = Object.assign(
-  { view: "prep", team: "", map: "", side: "defender", window: "setup", cats: "placeable", round_type: "", player: "", sel: 0 },
+  { view: "prep", team: "", map: "", side: "defender", window: "setup", cats: "placeable", round_type: "", last: "", ability: "", agent: "", player: "", comp: "", patch: "", weapon: "", sel: 0 },
   Object.fromEntries(new URLSearchParams(location.hash.slice(1)))
 );
 state.sel = +state.sel || 0;
@@ -40,7 +40,10 @@ async function demoApi([what, id], p) {
   if (what === "round") return load(`${DEMO}/rounds/${p.game}-${p.round}.json`);
   if (what === "pool") return load(`${DEMO}/${p.team}/pool.json`);
   const base = `${DEMO}/${p.team}/${p.map}`;
-  if (what === "setups") return (await load(`${base}/${p.side}-${p.window}.json`))[`${p.cats}|${p.round_type || ""}`];
+  const by = DEMO_BY.find(k => p[k]);              // the ready-made answers have at most one of these filters
+  if (what === "setups") return by ? (await load(`${base}/${p.side}-by-${by}.json`))[`${p.cats}|${p[by]}`]
+    : (await load(`${base}/${p.side}-${p.window}.json`))[`${p.cats}|${p.round_type || ""}`];
+  if (what === "operator" && by) return (await load(`${base}/operator-by.json`))[`${p.side}|${by}|${p[by]}`];
   const board = await load(`${base}/board.json`);
   return what === "operator" ? board.operator[`${p.side}|${p.round_type || ""}`] : board[what];
 }
@@ -151,14 +154,39 @@ const SIDES = [["defender", "Defence"], ["attacker", "Attack"]];
 function mapSelect(pool) {
   return `<select data-k="map" aria-label="Map">${pool.maps.map(m => `<option value="${m.map}" ${m.map === state.map ? "selected" : ""}>${cap(m.map)} · ${m.maps}</option>`).join("")}</select>`;
 }
-function roundSelect() {
-  const o = [["", "All buys"], ["pistol", "Pistol"], ["eco", "Eco"], ["half", "Half buy"], ["full", "Full buy"]];
-  return `<select data-k="round_type" aria-label="Buy type">${o.map(([v, l]) => `<option value="${v}" ${state.round_type === v ? "selected" : ""}>${l}</option>`).join("")}</select>`;
+/* ---- filters: every one narrows the rounds the numbers are counted over, except ability ---- */
+const DEMO_BY = ["ability", "agent", "player", "comp", "patch", "last", "weapon"];
+const FILTER_KEYS = ["round_type", ...DEMO_BY];
+const agentName = a => (a === "kay/o" ? "KAY/O" : cap(a));
+const mapsOf = n => `${n} map${n === 1 ? "" : "s"}`;
+function filterOptions(key, flt, played) {
+  switch (key) {
+    case "round_type": return ["All buys", [["pistol", "Pistol"], ["eco", "Eco"], ["half", "Half buy"], ["full", "Full buy"]]];
+    case "last": return ["All maps", ["10", "5", "3"].filter(n => +n < played).map(n => [n, `Last ${n} maps`])];
+    case "ability": return ["All abilities", flt.abilities.filter(a => a.category === state.cats).map(a => [a.id, `${a.name} · ${a.rounds} rounds`])];
+    case "agent": return ["All agents", flt.agents.map(a => [a.id, `${agentName(a.id)} · ${mapsOf(a.maps)}`])];
+    case "player": return ["All players", flt.players.map(p => [p.id, `${p.name} · ${p.agents.map(agentName).join(", ")}`])];
+    case "comp": return ["All comps", flt.comps.map(c => [c.id, `${c.agents.map(agentName).join(", ")} · ${mapsOf(c.maps)}`])];
+    case "patch": return ["All patches", flt.patches.map(p => [p.id, `Patch ${p.id} · ${mapsOf(p.maps)}`])];
+    case "weapon": return ["Operator", [["odin", "Odin"]]];
+  }
 }
-function lastSelect() {
-  if (DEMO) return "";
-  const o = [["", "All maps"], ["10", "Last 10 maps"], ["5", "Last 5 maps"], ["3", "Last 3 maps"]];
-  return `<select data-k="last" aria-label="Recent maps">${o.map(([v, l]) => `<option value="${v}" ${String(state.last || "") === v ? "selected" : ""}>${l}</option>`).join("")}</select>`;
+const FILTER_LABEL = { round_type: "Buy type", last: "Recent maps", ability: "Ability", agent: "Agent", player: "Player", comp: "Composition", patch: "Patch", weapon: "Weapon" };
+/** A filter chosen on another map or for another category may not exist here: drop it rather than show an empty map. */
+function dropUnknown(keys, flt, played) {
+  for (const k of keys) if (state[k] && !filterOptions(k, flt, played)[1].some(([v]) => v === String(state[k]))) state[k] = "";
+  if (DEMO) { const on = keys.find(k => state[k]); keys.forEach(k => { if (k !== on) state[k] = ""; }); }
+}
+function filterRow(keys, flt, played, maps, rounds) {
+  const selects = keys.map(k => {
+    const [all, opts] = filterOptions(k, flt, played);
+    if (!opts.length) return "";
+    return `<select data-k="${k}" aria-label="${FILTER_LABEL[k]}"${state[k] ? ' class="on"' : ""}><option value="">${all}</option>${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(state[k]) === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
+  }).join("");
+  const on = keys.some(k => state[k]);
+  return `<div class="bar filters">${selects}${on ? '<button type="button" class="btn" id="clear">Clear</button>' : ""}
+    ${DEMO ? '<span class="ev">one filter at a time in this demo</span>' : ""}<span class="sp"></span>
+    <span class="ev"><b>${maps}</b> of ${mapsOf(played)} · <b>${rounds}</b> rounds</span>${rounds < 12 ? '<span class="chip low">small sample</span>' : ""}</div>`;
 }
 function keyboardButton(el, action) {
   el.setAttribute("role", "button");
@@ -170,7 +198,13 @@ function keyboardButton(el, action) {
 }
 function bindControls(root) {
   root.querySelectorAll(".seg button[data-k]").forEach(el => el.onclick = () => setState({ [el.dataset.k]: el.dataset.v, sel: 0 }));
-  root.querySelectorAll("select[data-k]").forEach(el => el.onchange = () => setState({ [el.dataset.k]: el.value, sel: 0 }));
+  const none = () => Object.fromEntries(FILTER_KEYS.map(k => [k, ""]));
+  root.querySelectorAll("select[data-k]").forEach(el => el.onchange = () => {
+    const k = el.dataset.k;
+    setState({ ...(DEMO && el.value && FILTER_KEYS.includes(k) ? none() : {}), [k]: el.value, sel: 0 });
+  });
+  const clear = root.querySelector("#clear");
+  if (clear) clear.onclick = () => setState({ ...none(), sel: 0 });
 }
 function chip(n, of, cls = "") { return `<span class="chip ${n < 4 ? "low" : cls}">${n}/${of}</span>`; }
 function liftTag(s) {
@@ -232,25 +266,24 @@ async function viewPrep(main) {
 async function viewUtil(main) {
   const pool = await api("/api/pool", { team: state.team });
   if (!state.map && pool.maps.length) state.map = pool.maps[0].map;
-  const buys = !DEMO || state.window === "setup";   // the demo has round types for the opening window only
-  if (!buys) state.round_type = "";
-  const setupParams = { team: state.team, map: state.map, side: state.side, window: state.window, cats: state.cats, round_type: state.round_type, player: state.player, last: state.last };
+  const played = (pool.maps.find(m => m.map === state.map) || { maps: 0 }).maps;
+  const flt = await api("/api/filters", { team: state.team, map: state.map });
+  const keys = DEMO && state.window !== "setup" ? []   // the demo has filters for the opening window only
+    : ["round_type", "ability", "agent", "player", "comp", "patch", "last"];
+  dropUnknown(keys, flt, played);
+  const setupParams = { team: state.team, map: state.map, side: state.side, window: state.window, cats: state.cats,
+    ...Object.fromEntries(keys.map(k => [k, state[k]])) };
   const setupQuery = new URLSearchParams(Object.entries(setupParams).filter(([, v]) => v !== "" && v != null));
-  const [o, s, flt] = await Promise.all([
-    api(`/api/outline/${state.map}`),
-    api("/api/setups", setupParams),
-    api("/api/filters", { team: state.team, map: state.map }),
-  ]);
+  const [o, s] = await Promise.all([api(`/api/outline/${state.map}`), api("/api/setups", setupParams)]);
   const col = accent();
   const list = s.setups;
   const sel = list[state.sel] || list[0];
   const sideLabel = state.side === "defender" ? "defence" : "attack";
-  const players = DEMO ? "" : `<select data-k="player" aria-label="Player"><option value="">All players</option>${flt.players.map(p => `<option value="${p.id}" ${p.id === state.player ? "selected" : ""}>${esc(p.name)} · ${p.agents.map(cap).join(", ")}</option>`).join("")}</select>`;
   const rows = list.map((x, i) => `<div class="row click ${x === sel ? "sel" : ""}" data-i="${i}" aria-pressed="${x === sel}"><div><div class="nm">${i + 1} · ${esc(x.abilities.filter(a => a.rounds >= 0.3 * x.abilities[0].rounds).slice(0, 2).map(a => a.name).join(" + "))}</div><div class="sub">${esc(x.players.slice(0, 2).map(p => p.name).join(", "))} ${liftTag(x)}</div></div>${chip(x.rounds, s.rounds, isUs() ? "self" : "opp")}</div>`).join("");
   let detail = "";
   if (sel) {
     const refs = sel.refs.map(r => `<div class="row${!DEMO || r.watch ? " click" : ""}"${!DEMO || r.watch ? ` data-game="${r.game_id}" data-round="${r.round}" title="Watch this round"` : ""}><span>${r.watch ? '<b class="watch">Watch</b> ' : ""}${fmtDate(r.date)} · vs ${esc(r.opponent)} · map ${r.game} · R${r.round}</span><span class="ev">${r.t == null ? "buy" : (r.t < 0 ? "buy" : Math.round(r.t) + " s")} · ${r.won ? "won" : "lost"}</span></div>`).join("");
-    const league = sel.league_share != null ? `<div class="row"><span class="sub">Other teams, same spot</span><span class="ev"><b>${pct(sel.league_share, 1)}%</b> of ${sel.league_rounds} rounds</span></div>` : "";
+    const league = sel.league_share != null ? `<div class="row"><span class="sub">Other teams${state.agent ? ` with ${agentName(state.agent)}` : ""}, same spot</span><span class="ev"><b>${pct(sel.league_share, 1)}%</b> of ${sel.league_rounds} rounds</span></div>` : "";
     detail = `<div class="pane"><h4>Spot ${list.indexOf(sel) + 1} · evidence</h4>
       <div class="ev" style="margin-bottom:6px"><b>${sel.rounds}</b> of <b>${s.rounds}</b> ${sideLabel} rounds · ${pct(sel.rounds, s.rounds)}% · ${s.maps} maps</div>
       <div class="row"><span class="sub">Abilities</span><span class="ev">${sel.abilities.map(a => `${esc(a.name)} ${a.rounds}`).join(" · ")}</span></div>
@@ -260,11 +293,12 @@ async function viewUtil(main) {
       <div class="row"><span class="sub">Rounds won when set</span><span class="ev">${pct(sel.round_win_rate, 1)}%</span></div>
       <div class="refs">${refs}</div></div>`;
   }
-  const empty = !list.length ? `<div class="empty">No ${state.cats} utility found for these filters.</div>` : "";
+  const empty = !list.length ? `<div class="empty">No spot used in 3 or more rounds with these filters.</div>` : "";
   main.innerHTML = `<div class="bar"><span class="title">Utility</span>${mapSelect(pool)}${seg("side", SIDES, isUs() ? "self" : "")}
       ${seg("window", [["setup", "Buy phase + 0–15 s"], ["early", "15–40 s"], ["late", "40 s +"], ["postplant", "Post-plant"]], isUs() ? "self" : "")}
       ${seg("cats", [["placeable", "Placeables"], ["recon", "Recon"], ["smoke", "Smokes"], ["stall", "Stall"], ["flash", "Flashes"]], isUs() ? "self" : "")}
-      ${buys ? roundSelect() : ""}${lastSelect()}${players}${DEMO ? "" : `<a class="btn" id="export-csv" href="/api/setups.csv?${esc(setupQuery)}">Export CSV</a>`}</div>
+      <span class="sp"></span>${DEMO ? "" : `<a class="btn" id="export-csv" href="/api/setups.csv?${esc(setupQuery)}">Export CSV</a>`}</div>
+    ${keys.length ? filterRow(keys, flt, played, s.maps, s.rounds) : ""}
     <div class="work"><div class="mapbox">${empty || mapSVG(o, setupLayer(o, list, col, list.indexOf(sel), 4, false, true), { label: `${cap(state.map)}, ${sideLabel} setups, ${list.length} spots`, interactive: true })}
       <div class="legend over">ring = share of ${sideLabel} rounds · tick = aim · dashed = under 4 rounds</div></div>
     <div class="side"><div class="pane"><h4>Repeated setups · ${cap(state.map)} ${sideLabel}</h4>${rows || '<div class="sub">none</div>'}
@@ -284,24 +318,33 @@ async function viewUtil(main) {
 async function viewOp(main) {
   const pool = await api("/api/pool", { team: state.team });
   if (!state.map && pool.maps.length) state.map = pool.maps[0].map;
-  const [o, op] = await Promise.all([api(`/api/outline/${state.map}`), api("/api/operator", { team: state.team, map: state.map, side: state.side, round_type: state.round_type, last: state.last })]);
+  const played = (pool.maps.find(m => m.map === state.map) || { maps: 0 }).maps;
+  const flt = await api("/api/filters", { team: state.team, map: state.map });
+  const keys = ["weapon", "round_type", "agent", "player", "comp", "patch", "last"];
+  dropUnknown(keys, flt, played);
+  const [o, op] = await Promise.all([api(`/api/outline/${state.map}`), api("/api/operator", { team: state.team, map: state.map, side: state.side,
+    ...Object.fromEntries(keys.map(k => [k, state[k]])) })]);
+  const gun = state.weapon === "odin" ? "Odin" : "Operator";
+  const one = state.agent || state.player;             // changes of holder mean nothing for a single holder
   const col = accent();
   const sideLabel = state.side === "defender" ? "defence" : "attack";
   const all = Object.values(op.holds).flatMap(w => w.holds);
   const max = Math.max(1, ...all.map(h => h.rounds));
   const mini = (k, label) => { const w = op.holds[k] || { rounds: 0, holds: [] };
-    return `<div class="mini"><div class="k">${label} · ${w.rounds} rounds</div>${mapSVG(o, heatLayer(o, w.holds, col, max), { label: `${cap(state.map)}, ${sideLabel} Operator holds, ${label}, ${w.rounds} rounds` })}</div>`; };
+    return `<div class="mini"><div class="k">${label} · ${w.rounds} rounds</div>${mapSVG(o, heatLayer(o, w.holds, col, max), { label: `${cap(state.map)}, ${sideLabel} ${gun} holds, ${label}, ${w.rounds} rounds` })}</div>`; };
   const bars = op.by_player.slice(0, 5).map(([n, c]) => `<div class="b"><span>${esc(n)}</span><span class="t"><i style="width:${pct(c, op.rounds_with)}%;background:${col}"></i></span><span class="ev"><b>${c}</b>/${op.rounds_with}</span></div>`).join("");
+  const agents = (op.by_agent || []).slice(0, 4).map(([a, c]) => `${esc(agentName(a))} <b>${c}</b>`).join(" · ");
   const types = ["pistol", "eco", "half", "full"].filter(t => op.by_round_type[t]).map(t => { const v = op.by_round_type[t];
     return `<div class="row"><span class="sub">${cap(t)} rounds</span><span class="ev"><b>${v.with}</b>/${v.of} · ${pct(v.with, v.of)}%</span></div>`; }).join("");
   const fw = f => f == null ? "" : f >= 0.45 ? "forward" : f >= 0.25 ? "mid" : "back";
   const early = (op.holds["0-20"] || { holds: [] }).holds.slice(0, 4).map((h, i) => `<div class="row"><span class="nm">Hold ${i + 1} <span class="sub">· ${fw(h.forward)}</span></span>${chip(h.rounds, op.rounds_with, isUs() ? "self" : "opp")}</div>`).join("");
-  main.innerHTML = `<div class="bar"><span class="title">Operator</span>${mapSelect(pool)}${seg("side", SIDES, isUs() ? "self" : "")}${roundSelect()}${lastSelect()}<span class="sp"></span>
-      <span class="ev">${op.rounds} ${sideLabel} rounds</span></div>
+  main.innerHTML = `<div class="bar"><span class="title">Operator</span>${mapSelect(pool)}${seg("side", SIDES, isUs() ? "self" : "")}</div>
+    ${filterRow(keys, flt, played, op.maps, op.rounds)}
     <div class="work"><div class="minis">${mini("0-20", "0–20 s")}${mini("20-40", "20–40 s")}${mini("40+", "40 s +, pre-plant")}
-      <div class="mini"><div class="k">Operator kills · ${op.kills ? op.kills.length : op.kill_count}</div>${mapSVG(o, op.kills ? killLayer(o, op.kills, col) : heatLayer(o, op.kill_spots, col, Math.max(4, ...op.kill_spots.map(k => k.rounds))), { label: `${cap(state.map)}, ${sideLabel} Operator kills, ${op.kills ? op.kills.length : op.kill_count} kills` })}</div></div>
-    <div class="side"><div class="pane"><h4>Who carries it</h4><div class="ev" style="margin-bottom:10px">Operator in <b>${op.rounds_with}</b> of <b>${op.rounds}</b> ${sideLabel} rounds · ${pct(op.rounds_with, op.rounds)}%</div><div class="bars">${bars || '<span class="sub">never bought</span>'}</div>
-      <div class="ev" style="margin-top:10px">${op.switches} change${op.switches === 1 ? "" : "s"} of holder between rounds · ${op.mid_round_pickups} mid-round pick-up${op.mid_round_pickups === 1 ? "" : "s"}</div></div>
+      <div class="mini"><div class="k">${gun} kills · ${op.kills ? op.kills.length : op.kill_count}</div>${mapSVG(o, op.kills ? killLayer(o, op.kills, col) : heatLayer(o, op.kill_spots, col, Math.max(4, ...op.kill_spots.map(k => k.rounds))), { label: `${cap(state.map)}, ${sideLabel} ${gun} kills, ${op.kills ? op.kills.length : op.kill_count} kills` })}</div></div>
+    <div class="side"><div class="pane"><h4>Who carries it</h4><div class="ev" style="margin-bottom:10px">${gun} in <b>${op.rounds_with}</b> of <b>${op.rounds}</b> ${sideLabel} rounds · ${pct(op.rounds_with, op.rounds)}%</div><div class="bars">${bars || '<span class="sub">not carried in these rounds</span>'}</div>
+      ${agents ? `<div class="ev" style="margin-top:10px">as ${agents}</div>` : ""}
+      <div class="ev" style="margin-top:${agents ? 4 : 10}px">${one ? "" : `${op.switches} change${op.switches === 1 ? "" : "s"} of holder between rounds · `}${op.mid_round_pickups} mid-round pick-up${op.mid_round_pickups === 1 ? "" : "s"}</div></div>
       <div class="pane"><h4>By round type</h4>${types}</div>
       <div class="pane"><h4>Early holds · first 20 s</h4>${early || '<span class="sub">no data</span>'}<div class="ev" style="margin-top:8px">forward / mid / back = how far toward the enemy spawn</div></div></div></div>`;
   bindControls(main);
@@ -572,7 +615,7 @@ async function init() {
   $("#team").innerHTML = `<optgroup label="Opponents">${rest.map(opt).join("")}</optgroup><optgroup label="Self-scout">${us.map(opt).join("")}</optgroup>`;
   if (!state.team) state.team = (rest.find(t => t.name === "Sentinels") || rest[0] || {}).id || "";
   $("#team").value = state.team;
-  $("#team").onchange = e => setState({ team: e.target.value, map: "", player: "", sel: 0 });
+  $("#team").onchange = e => setState({ team: e.target.value, map: "", sel: 0, ...Object.fromEntries(FILTER_KEYS.map(k => [k, ""])) });
   document.querySelectorAll(".nav [data-view]").forEach(a => a.onclick = () => setState({ view: a.dataset.view, sel: 0 }));
   window.addEventListener("hashchange", () => {
     Object.assign(state, Object.fromEntries(new URLSearchParams(location.hash.slice(1))));

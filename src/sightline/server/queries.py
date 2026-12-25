@@ -1,9 +1,11 @@
 """Plain look-ups over the index that the web server and the demo export share."""
 from __future__ import annotations
 
+import re
+
 from ..analysis import abilities
 from ..analysis.setups import WINDOWS
-from ..analysis.store import ROUND_TYPES, Store
+from ..analysis.store import COMPOSITIONS_SQL, ROUND_TYPES, Store
 
 
 class NotFound(LookupError):
@@ -46,15 +48,38 @@ def pool(store: Store, team: str) -> dict:
 
 def filters(store: Store, team: str, map: str) -> dict:
     players = store.q("""
-        SELECT p.player_id AS id, arg_max(p.name, g.started_at) AS name, list_sort(list(DISTINCT p.agent)) AS agents,
+        SELECT p.player_id AS id, arg_max(p.name, g.started_at) AS name,
+               coalesce(list_sort(list(DISTINCT p.agent) FILTER (WHERE p.agent IS NOT NULL AND trim(p.agent) <> '')), []) AS agents,
                count(DISTINCT p.game_id) AS maps
         FROM players p JOIN games g USING (game_id)
+        JOIN (SELECT DISTINCT game_id, team_id FROM rounds) built USING (game_id, team_id)
         WHERE p.team_id = ? AND g.map = ? GROUP BY p.player_id ORDER BY maps DESC, name, id""", [team, map])
-    patches = [r["patch"] for r in store.q(
-        "SELECT DISTINCT patch FROM games WHERE map = ? AND (team1_id = ? OR team2_id = ?) ORDER BY patch DESC",
-        [map, team, team])]
+    patches = store.q("""SELECT g.patch AS id, count(DISTINCT g.game_id) AS maps
+        FROM games g JOIN (SELECT DISTINCT game_id, team_id FROM rounds) built USING (game_id)
+        WHERE built.team_id = ? AND g.map = ? GROUP BY g.patch""", [team, map])
+    patches.sort(key=lambda r: [(1, int(part)) if part.isdigit() else (0, part.lower())
+                                for part in re.split(r"(\d+)", r["id"] or "")], reverse=True)
+    agents = store.q("""SELECT p.agent AS id, count(DISTINCT p.game_id) AS maps
+        FROM players p JOIN games g USING (game_id)
+        JOIN (SELECT DISTINCT game_id, team_id FROM rounds) built USING (game_id, team_id)
+        WHERE p.team_id = ? AND g.map = ? AND p.agent IS NOT NULL AND trim(p.agent) <> ''
+        GROUP BY p.agent ORDER BY maps DESC, id""", [team, map])
+    comps = store.q(f"""SELECT c.comp AS id, count(DISTINCT c.game_id) AS maps
+        FROM ({COMPOSITIONS_SQL}) c JOIN games g USING (game_id)
+        JOIN (SELECT DISTINCT game_id, team_id FROM rounds) built USING (game_id, team_id)
+        WHERE c.team_id = ? AND g.map = ? GROUP BY c.comp ORDER BY maps DESC, id""", [team, map])
+    for comp in comps:
+        comp["agents"] = comp["id"].split(",") if comp["id"] else []
+    casts = store.q("""SELECT c.ability AS id, count(DISTINCT (c.game_id, c.round)) AS rounds
+        FROM casts c JOIN players p ON p.game_id = c.game_id AND p.player_id = c.player
+        JOIN rounds r ON r.game_id = c.game_id AND r.round = c.round AND r.team_id = p.team_id
+        JOIN games g ON g.game_id = c.game_id
+        WHERE p.team_id = ? AND g.map = ? GROUP BY c.ability ORDER BY rounds DESC, id""", [team, map])
+    used = [{"id": c["id"], "name": abilities.name(c["id"]), "category": abilities.category(c["id"]),
+             "rounds": c["rounds"]} for c in casts if abilities.category(c["id"]) in abilities.CATEGORY_ORDER]
     return {"players": players, "patches": patches, "round_types": list(ROUND_TYPES),
-            "windows": list(WINDOWS), "categories": abilities.CATEGORY_ORDER}
+            "windows": list(WINDOWS), "categories": abilities.CATEGORY_ORDER, "agents": agents,
+            "comps": comps, "abilities": used}
 
 
 def round_replay(store: Store, game: str, round: int) -> dict:

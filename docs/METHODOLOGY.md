@@ -47,6 +47,15 @@ positions and round references; the static demo has no CSV endpoint.
   "forward / mid / back" is the hold's projection on the line from own spawn (0) to enemy spawn (1).
   Spawns are the mean player position in the first 1.5 seconds of the live phase.
 
+## Filters
+- Every filter except the single ability narrows the rounds a share is counted over. A team that played Cypher on 3 of
+  its 8 maps has its Cypher setups counted over the rounds of those 3 maps; the same goes for a player who joined
+  mid-season. The board always shows how many maps and rounds are left, and marks fewer than 12 rounds as a small sample.
+- Agent and player also narrow whose casts, holds and kills are counted. A composition is the exact set of agents a team
+  played in a game.
+- The league baseline follows the agent (other teams' rounds with that agent, casts by that agent), ability, patch and
+  buy type. It ignores player, composition and recent form, which belong to the chosen team.
+
 ## Recent form and comparison
 - "Last N maps" keeps only the team's N most recent games on the map; the league baseline always
   uses every other team's rounds.

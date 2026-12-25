@@ -30,6 +30,7 @@ MARKER = "sightline-demo.json"          # says "this folder is ours to overwrite
 SIDES = ("defender", "attacker")
 BOARD_CATS = ("placeable", "recon", "smoke", "stall", "flash")
 CARD_CATS = "placeable,recon,smoke"     # what the print card asks for
+LAST = (3, 5, 10)                       # "last n maps", as offered on the board
 MAX_REFS = 8
 
 
@@ -87,6 +88,32 @@ def thin_round(rep: dict, step: float = 1.0) -> dict:
     return out
 
 
+def filter_choices(flt: dict, maps: int) -> dict[str, list]:
+    """The values the board offers per filter. The demo has the answer for each one alone, not for combinations."""
+    return {**{key: [x["id"] for x in flt[plural]] for key, plural in
+               (("agent", "agents"), ("player", "players"), ("comp", "comps"), ("patch", "patches"))},
+            "last": [n for n in LAST if n < maps]}
+
+
+def export_filters(store: Store, base: Path, team: str, map_name: str, flt: dict) -> None:
+    """One extra filter at a time: the opening window on the Utility board, everything on the Operator board."""
+    choices = filter_choices(flt, sum(p["maps"] for p in flt["patches"]))
+    by_ability = [(a["category"], a["id"]) for a in flt["abilities"]]
+    ops = {}
+    for side in SIDES:
+        _write(base / f"{side}-by-ability.json", {
+            f"{cat}|{a}": slim_setups(setups(store, team, map_name, side, "setup", (cat,), ability=a))
+            for cat, a in by_ability})
+        for key, values in choices.items():
+            _write(base / f"{side}-by-{key}.json", {
+                f"{cat}|{v}": slim_setups(setups(store, team, map_name, side, "setup", (cat,), **{key: v}))
+                for cat in BOARD_CATS for v in values})
+            for v in values:
+                ops[f"{side}|{key}|{v}"] = slim_operator(operator(store, team, map_name, side, **{key: v}))
+        ops[f"{side}|weapon|odin"] = slim_operator(operator(store, team, map_name, side, weapon="odin"))
+    _write(base / "operator-by.json", ops)
+
+
 def export_map(index: str, team: str, map_name: str, out: str) -> str:
     """Everything the board shows for one team on one map."""
     store = Store(Path(index))
@@ -107,7 +134,9 @@ def export_map(index: str, team: str, map_name: str, out: str) -> str:
             _write(base / f"{side}-{window}.json", res)
     ops = {f"{side}|{rt}": slim_operator(operator(store, team, map_name, side, round_type=rt or None))
            for side in SIDES for rt in ("", *ROUND_TYPES)}
-    _write(base / "board.json", {"filters": queries.filters(store, team, map_name), "operator": ops,
+    flt = queries.filters(store, team, map_name)
+    export_filters(store, base, team, map_name, flt)
+    _write(base / "board.json", {"filters": flt, "operator": ops,
                                  "findings": {**findings(store, team, map_name), "team": name}})
     return f"{name} · {map_name}"
 
@@ -139,7 +168,7 @@ def _feature_rounds(out: Path, teams: list[dict], pools: dict, n: int) -> list[t
 
 
 def _mark_watchable(out: Path, rounds: set) -> None:
-    for f in (out / "data").glob("*/*/*-*.json"):
+    for f in [f for side in SIDES for f in (out / "data").glob(f"*/*/{side}-*.json")]:
         data = json.loads(f.read_text(encoding="utf-8"))
         hit = False
         for res in data.values():

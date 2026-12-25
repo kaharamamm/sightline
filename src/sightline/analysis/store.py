@@ -16,11 +16,17 @@ ROUND_TYPES = {
     "full": "r.round NOT IN (1, 13) AND r.loadout >= 18000",
 }
 
+COMPOSITIONS_SQL = """SELECT game_id, team_id,
+                        coalesce(string_agg(DISTINCT agent, ',' ORDER BY agent)
+                                 FILTER (WHERE agent IS NOT NULL AND trim(agent) <> ''), '') AS comp
+                      FROM players GROUP BY game_id, team_id"""
+
 
 class Store:
     def __init__(self, index: Path):
         self.index = Path(index)
         self._local = threading.local()
+        self.memo: dict | None = None       # answers worth keeping, once focus() has frozen the data
 
     @property
     def con(self) -> duckdb.DuckDBPyConnection:
@@ -51,6 +57,7 @@ class Store:
         for t in ("rounds", "players", "casts", "kills", "plants"):
             self.con.execute(f"CREATE TABLE map_{t} AS SELECT * FROM {t} WHERE game_id IN ({maps})", [map_name])
             self.con.execute(f"CREATE OR REPLACE VIEW {t} AS SELECT * FROM map_{t}")
+        self.memo = {}
 
     def outline(self, map_name: str) -> dict | None:
         p = self.index / "outlines" / f"{map_name}.json"
@@ -59,7 +66,7 @@ class Store:
     # ---- shared filters -------------------------------------------------------------
     @staticmethod
     def round_filter(alias="r", round_type=None, patch=None, since=None, until=None, opponent=None,
-                     last=None, team_id=None, map_name=None):
+                     last=None, team_id=None, map_name=None, agent=None, player=None, comp=None):
         """SQL conditions on a rounds row (alias r) joined to games (alias g).
 
         ``last`` keeps only the team's ``last`` most recent games on ``map_name``."""
@@ -81,6 +88,15 @@ class Store:
         if opponent:
             cond.append(f"(CASE WHEN g.team1_id = {alias}.team_id THEN g.team2_id ELSE g.team1_id END) = ?")
             params.append(opponent)
+        # together they mean "this player on this agent", so both must hold for the same row
+        who = [(c, v) for c, v in (("agent", agent), ("player_id", player)) if v]
+        if who:
+            cond.append(f"({alias}.game_id, {alias}.team_id) IN (SELECT game_id, team_id FROM players WHERE "
+                        + " AND ".join(f"{c} = ?" for c, _ in who) + ")")
+            params += [v for _, v in who]
+        if comp:
+            cond.append(f"({alias}.game_id, {alias}.team_id) IN (SELECT game_id, team_id FROM ({COMPOSITIONS_SQL}) WHERE comp = ?)")
+            params.append(comp)
         return cond, params
 
 

@@ -53,10 +53,11 @@ def forwardness(pt, own, enemy) -> float | None:
 
 
 def operator(store: Store, team_id: str, map_name: str, side: str = "defender", weapon: str = "operator",
-             round_type=None, patch=None, opponent=None, last=None) -> dict:
+             round_type=None, patch=None, opponent=None, last=None, agent=None, player=None, comp=None) -> dict:
     holders_col = "op_holders" if weapon == "operator" else "odin_holders"
     cond, params = Store.round_filter("r", round_type, patch, opponent=opponent,
-                                      last=last, team_id=team_id, map_name=map_name)
+                                      last=last, team_id=team_id, map_name=map_name,
+                                      agent=agent, player=player, comp=comp)
     rounds = store.q(f"""
         SELECT r.game_id, r.round, r.{holders_col} AS holders, r.loadout, r.won, g.started_at, g.series_id,
                g.game_number, CASE WHEN g.team1_id = r.team_id THEN g.team2 ELSE g.team1 END AS opponent
@@ -66,12 +67,21 @@ def operator(store: Store, team_id: str, map_name: str, side: str = "defender", 
     names = {(r["game_id"], r["player_id"]): (r["name"], r["agent"]) for r in store.q(
         "SELECT p.game_id, p.player_id, p.name, p.agent FROM players p JOIN games g USING (game_id) "
         "WHERE p.team_id = ? AND g.map = ?", [team_id, map_name])}
+    if agent or player:
+        for r in rounds:
+            r["holders"] = [h for h in (r["holders"] or [])
+                            if (not player or h == player)
+                            and (not agent or names.get((r["game_id"], h), (None, None))[1] == agent)]
     n = len(rounds)
     with_op = [r for r in rounds if r["holders"]]
     by_player = Counter()
+    by_agent = Counter()
     for r in with_op:
         for h in r["holders"]:
-            by_player[names.get((r["game_id"], h), (h, None))[0]] += 1
+            name, holder_agent = names.get((r["game_id"], h), (h, None))
+            by_player[name] += 1
+            if holder_agent and holder_agent.strip():
+                by_agent[holder_agent] += 1
 
     # buy rate by round type (from loadout, same thresholds as the filters)
     def rtype(r):
@@ -94,8 +104,16 @@ def operator(store: Store, team_id: str, map_name: str, side: str = "defender", 
                 switches += 1
             prev = (r["game_id"], h)
     extra = "".join(" AND " + c for c in cond)
+    person_cond, person_params = [], []
+    if agent:
+        person_cond.append("p.agent = ?"); person_params.append(agent)
+    if player:
+        person_cond.append("p.player_id = ?"); person_params.append(player)
+    person_extra = "".join(" AND " + c for c in person_cond)
     # mid-round pick-ups: holding one at round end without having bought it, or killing with one
     end_col = "op_end" if weapon == "operator" else "odin_end"
+    pickup_person = ("JOIN players p ON p.game_id = picked.game_id AND p.player_id = picked.pid "
+                     "AND p.team_id = ?" + person_extra) if person_cond else ""
     picked = store.q(f"""
         WITH r AS (
             SELECT r.game_id, r.round, r.{holders_col} AS start, r.{end_col} AS fin
@@ -111,8 +129,10 @@ def operator(store: Store, team_id: str, map_name: str, side: str = "defender", 
         SELECT count(*) AS n FROM (
             SELECT game_id, round, pid FROM k
             UNION
-            SELECT e.game_id, e.round, e.pid FROM e JOIN r USING (game_id, round) WHERE NOT list_contains(r.start, e.pid))
-        """, [team_id, map_name, side, *params, team_id, weapon])
+            SELECT e.game_id, e.round, e.pid FROM e JOIN r USING (game_id, round) WHERE NOT list_contains(r.start, e.pid)
+        ) picked {pickup_person}
+        """, [team_id, map_name, side, *params, team_id, weapon,
+              *([team_id, *person_params] if person_cond else [])])
     mid_pickups = picked[0]["n"]
 
     sp = spawns(store, map_name)
@@ -155,13 +175,14 @@ def operator(store: Store, team_id: str, map_name: str, side: str = "defender", 
         FROM kills k JOIN players p ON p.game_id = k.game_id AND p.player_id = k.killer
         JOIN rounds r ON r.game_id = k.game_id AND r.round = k.round AND r.team_id = p.team_id
         JOIN games g ON g.game_id = k.game_id
-        WHERE p.team_id = ? AND g.map = ? AND r.side = ? AND k.weapon = ? AND k.kx IS NOT NULL {extra}
+        WHERE p.team_id = ? AND g.map = ? AND r.side = ? AND k.weapon = ? AND k.kx IS NOT NULL {extra} {person_extra}
         ORDER BY g.started_at, k.game_id, k.round, k.t, k.killer, k.victim""",
-                    [team_id, map_name, side, weapon, *params])
+                    [team_id, map_name, side, weapon, *params, *person_params])
     return {
         "team_id": team_id, "map": map_name, "side": side, "weapon": weapon, "rounds": n,
+        "maps": len({r["game_id"] for r in rounds}),
         "rounds_with": len(with_op), "share": len(with_op) / n if n else 0,
-        "by_player": by_player.most_common(),
+        "by_player": by_player.most_common(), "by_agent": by_agent.most_common(),
         "by_round_type": {k: {"with": v[0], "of": v[1]} for k, v in by_type.items()},
         "switches": switches, "mid_round_pickups": mid_pickups,
         "holds": holds, "kills": kills, "spawns": {k: list(v) for k, v in sp.items()},

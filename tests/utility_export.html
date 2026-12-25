@@ -16,8 +16,11 @@
 const result = document.querySelector("#result");
 try {
   const source = await (await fetch("../src/sightline/server/static/app.js")).text();
-  const pool = { team: "T1", maps: [{ map: "testmap", maps: 3, wins: 2, def_rounds: 20, def_won: 10, atk_rounds: 20, atk_won: 10 }] };
-  const filters = { players: [{ id: "p1&x", name: "Player", agents: ["cypher"] }] };
+  const pool = { team: "T1", maps: [{ map: "testmap", maps: 6, wins: 2, def_rounds: 20, def_won: 10, atk_rounds: 20, atk_won: 10 }] };
+  const filters = { players: [{ id: "p1&x", name: "Player", agents: ["cypher"], maps: 6 }],
+    agents: [{ id: "cypher", maps: 6 }, { id: "kay/o", maps: 2 }], patches: [{ id: "10.10", maps: 4 }, { id: "10.09", maps: 2 }],
+    comps: [{ id: "cypher,omen", agents: ["cypher", "omen"], maps: 4 }],
+    abilities: [{ id: "trapwire", name: "Trapwire", category: "placeable", rounds: 30 }, { id: "stars", name: "Stars", category: "smoke", rounds: 9 }] };
   const outline = { paths: ["M0 0 L1000 0 L1000 1000 L0 1000 Z"], frame: { x0: 0, y1: 1000, s: 1 } };
   const round = { game: { map: "testmap", started_at: "2025-01-01", game_number: 1 }, round: 1,
     teams: [{ team_id: "1", team: "T1", side: "defender", won: true }, { team_id: "2", team: "Other" }],
@@ -37,7 +40,8 @@ try {
     else if (url.includes("/api/round")) data = round;
     else if (url.includes("/api/setups?")) { latestQuery = url.split("?")[1]; data = setups; }
     else if (url.includes("/api/filters")) data = filters;
-    else if (url.endsWith("/defender-setup.json")) data = { "placeable|full": setups };
+    else if (url.endsWith("/defender-setup.json")) data = { "placeable|full": setups, "placeable|": setups };
+    else if (url.endsWith("/defender-by-agent.json")) data = { "placeable|cypher": { ...setups, rounds: 7 } };
     else if (url.endsWith("/board.json")) data = { filters };
     else throw new Error(`Unexpected request: ${url}`);
     return { ok: true, json: async () => data };
@@ -107,9 +111,33 @@ try {
   last.value = "5"; last.dispatchEvent(new Event("change"));
   await waitFor(() => new URLSearchParams(document.querySelector("#export-csv").search).get("last") === "5");
   check(checkLink().get("last") === "5", "recent-form filter not exported");
+  const choose = async (key, value) => {
+    const el = document.querySelector(`.filters select[data-k="${key}"]`);
+    check(el && [...el.options].some(x => x.value === value), `${key} filter does not offer ${value}`);
+    el.value = value; el.dispatchEvent(new Event("change"));
+    await waitFor(() => document.querySelector(`.filters select.on[data-k="${key}"]`)?.value === value);   // redrawn
+  };
+  for (const [key, value] of [["agent", "kay/o"], ["comp", "cypher,omen"], ["patch", "10.09"], ["ability", "trapwire"]]) {
+    await choose(key, value);
+    check(checkLink().get(key) === value, `${key} filter not exported`);
+  }
+  check(checkLink().get("agent") === "kay/o", "filters do not combine");
+  check(document.querySelector('.filters select[data-k="agent"]').selectedOptions[0].textContent.startsWith("KAY/O"), "agent name");
+  check(!document.querySelector('.filters option[value="stars"]'), "ability of another category offered");
+  activate(document.querySelector('[data-k="cats"][data-v="smoke"]'));
+  await waitFor(() => new URLSearchParams(document.querySelector("#export-csv").search).get("cats") === "smoke");
+  check(!checkLink().get("ability"), "ability of the previous category still filters");
+  activate(document.querySelector("#clear"));
+  await waitFor(() => !document.querySelector("#clear"));
+  check(["agent", "comp", "patch", "player", "last", "round_type"].every(k => !checkLink().get(k)), "Clear left a filter on");
+  activate(document.querySelector('[data-k="cats"][data-v="placeable"]'));
+  await waitFor(() => document.querySelector('.filters option[value="trapwire"]'));
   await loadApp(true);
   check(document.querySelector(".title")?.textContent === "Utility", "demo Utility did not render");
   check(!document.querySelector("#export-csv"), "demo exposes export");
+  await choose("agent", "cypher");
+  check(document.querySelector('.filters select[data-k="round_type"]').value === "", "demo must keep one filter only");
+  check(document.querySelector(".filters .chip.low"), "7 rounds must be marked as a small sample");
   await live.render();
   checkLink();
   await live.init();
