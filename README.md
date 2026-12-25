@@ -9,7 +9,7 @@ with the sample behind every number:
 - **Utility:** repeated utility setups (placeables first, then recon, smokes, stall, flashes):
   where, by whom, aimed which way, in how many of the team's rounds, and how that compares with
   every other team at the same spot. Filter by side, time, buy type, player and recent form; click
-  any round behind a number to replay it on the map.
+  any round behind a number to replay it on the map, with keyboard controls.
 - **Operator:** how often the team has one, who carries it, by buy type, where it is held at
   0–20 s, 20–40 s and 40 s+, mid-round pick-ups and kill spots.
 - **Findings:** the strongest tendencies as plain sentences, each with its evidence and a counter.

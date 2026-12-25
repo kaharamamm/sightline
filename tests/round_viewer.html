@@ -1,0 +1,81 @@
+<!doctype html>
+<!-- Serve the repository root and open /tests/round_viewer.html in a browser. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Round viewer keyboard test</title>
+<link rel="stylesheet" href="../src/sightline/server/static/styles.css">
+</head>
+<body>
+<div id="result">Running…</div>
+<script type="module">
+const result = document.querySelector("#result");
+try {
+  const source = await (await fetch("../src/sightline/server/static/app.js")).text();
+  const round = {
+    game: { map: "testmap", started_at: "2025-01-01", game_number: 1 }, round: 1,
+    teams: [{ team_id: "1", team: "Test", side: "defender", won: true }, { team_id: "2", team: "Other" }],
+    players: [{ id: "p1", team_id: "1", name: "Player" }],
+    tracks: { p1: [[-20, 0, 0], [10, 300, 0]] },
+    casts: [-25, 3, 5, 5, 30].map(t => ({ t, player: "p1", name: "Test", x: 0, y: 0 })),
+    kills: [], plant: null,
+  };
+  const outline = { paths: ["M0 0 L1000 0 L1000 1000 Z"], frame: { x0: 0, y1: 1000, s: 1 } };
+  window.fetch = async url => ({ ok: true, json: async () => String(url).includes("/api/round") ? round : outline });
+  window.requestAnimationFrame = () => 1;
+  window.cancelAnimationFrame = () => {};
+  const app = source.replace(/^init\(\)\.catch\(.*$/m, "window.openTestRound = openRound;");
+  await import(URL.createObjectURL(new Blob([app], { type: "text/javascript" })));
+  await window.openTestRound("test", 1);
+
+  const slider = document.querySelector("#vslider"), play = document.querySelector("#vplay");
+  const time = document.querySelector("#vtime"), map = document.querySelector("#dyn");
+  const check = (condition, message) => { if (!condition) throw new Error(message); };
+  const key = (name, shift = false, target = document) => {
+    const event = new KeyboardEvent("keydown", { key: name, shiftKey: shift, bubbles: true, cancelable: true });
+    target.dispatchEvent(event);
+    return event;
+  };
+  const at = (value, label) => {
+    check(+slider.value === value, `slider: expected ${value}, got ${slider.value}`);
+    check(time.textContent === label, `time: expected ${label}, got ${time.textContent}`);
+    check(play.textContent === "Play", "step did not pause playback");
+  };
+  let before = map.innerHTML;
+  check(key("ArrowRight").defaultPrevented, "right arrow default was not prevented");
+  at(-19, "buy 19 s left");
+  check(map.innerHTML !== before, "map was not redrawn");
+  slider.focus();
+  check(key("ArrowRight", false, slider).defaultPrevented, "focused slider default was not prevented");
+  at(-18, "buy 18 s left");
+  key("ArrowLeft", true, slider); at(-20, "buy 20 s left");
+  key("ArrowLeft"); at(-20, "buy 20 s left");
+  key("ArrowRight", true, slider); at(3, "3 s");
+  key("ArrowRight", true, slider); at(5, "5 s");
+  key("ArrowLeft", true, slider); at(3, "3 s");
+  key("ArrowRight", true); at(5, "5 s");
+  key("ArrowRight", true); at(10, "10 s");
+  key("ArrowRight"); at(10, "10 s");
+  key("ArrowLeft", true); at(5, "5 s");
+  check(key(" ").defaultPrevented && play.textContent === "Pause", "Space did not resume");
+  key(" "); at(5, "5 s");
+  key("Escape"); check(!document.querySelector(".viewer"), "Escape did not close the viewer");
+  const casts = round.casts;
+  round.casts = [];
+  await window.openTestRound("test", 1);
+  key("ArrowRight", true);
+  check(+document.querySelector("#vslider").value === -20 && document.querySelector("#vplay").textContent === "Play", "empty events did not pause in place");
+  key("ArrowLeft", true);
+  check(+document.querySelector("#vslider").value === -20, "empty events moved the viewer");
+  round.casts = casts;
+  await window.openTestRound("test", 1);
+  key("ArrowRight", true);
+  result.textContent = "PASS";
+  document.documentElement.dataset.result = "pass";
+} catch (error) {
+  result.textContent = `FAIL: ${error.message}`;
+  document.documentElement.dataset.result = "fail";
+}
+</script>
+</body>
+</html>

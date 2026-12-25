@@ -415,7 +415,7 @@ async function openRound(game, round) {
       <div class="side"><div class="pane"><h4>${esc(mine.team)}</h4>${roster(mine)}</div><div class="pane"><h4>${esc(other.team || "")}</h4>${roster(other)}</div>
       <div class="pane"><h4>Events</h4><div class="refs" id="vev">${events.map((e, i) => `<div class="row click" data-t="${e.t}"><span>${e.html}</span><span class="ev">${fmt(e.t)}</span></div>`).join("")}</div></div></div></div>
     <div class="vctl"><span class="btn" id="vplay">Pause</span><input type="range" id="vslider" min="${t0}" max="${t1}" step="0.1" value="${t0}"><span class="ev" id="vtime"></span>
-      <div class="seg" id="vspeed"><span data-s="1">1×</span><span data-s="2" class="on">2×</span><span data-s="4">4×</span></div></div></div>`;
+      <div class="seg" id="vspeed"><span data-s="1">1×</span><span data-s="2" class="on">2×</span><span data-s="4">4×</span></div><span class="ev">←/→ 1 s · Shift+←/→ event</span></div></div>`;
   document.body.appendChild(el);
   const dyn = el.querySelector("#dyn"), slider = el.querySelector("#vslider"), tlab = el.querySelector("#vtime");
   const state2 = { t: t0, playing: true, speed: 2, last: performance.now() };
@@ -457,7 +457,18 @@ async function openRound(game, round) {
     state2.last = now;
     viewer.raf = requestAnimationFrame(loop);
   }
-  const key = e => { if (e.key === "Escape") closeRound(); if (e.key === " ") { e.preventDefault(); el.querySelector("#vplay").click(); } };
+  const key = e => {
+    if (e.key === "Escape") closeRound();
+    if (e.key === " ") { e.preventDefault(); el.querySelector("#vplay").click(); }
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      e.preventDefault();
+      const dir = e.key === "ArrowLeft" ? -1 : 1;
+      const event = e.shiftKey ? (dir < 0 ? [...events].reverse().find(x => x.t < state2.t) : events.find(x => x.t > state2.t)) : null;
+      const t = e.shiftKey ? (event ? event.t : state2.t) : state2.t + dir;
+      state2.t = Math.max(t0, Math.min(t1, t));
+      state2.playing = false; el.querySelector("#vplay").textContent = "Play"; draw(state2.t);
+    }
+  };
   viewer = { el, raf: 0, key };
   document.addEventListener("keydown", key);
   el.querySelector("#vclose").onclick = closeRound;
