@@ -43,6 +43,15 @@ class Store:
         cols = [d[0] for d in cur.description]
         return [dict(zip(cols, row)) for row in cur.fetchall()]
 
+    def focus(self, map_name: str) -> None:
+        """Keep one map's rows in memory: many questions about the same map stop re-reading the files.
+
+        Applies to this thread's connection. Questions about other maps come back empty afterwards."""
+        maps = "SELECT game_id FROM games WHERE map = ?"
+        for t in ("rounds", "players", "casts", "kills", "plants"):
+            self.con.execute(f"CREATE TABLE map_{t} AS SELECT * FROM {t} WHERE game_id IN ({maps})", [map_name])
+            self.con.execute(f"CREATE OR REPLACE VIEW {t} AS SELECT * FROM map_{t}")
+
     def outline(self, map_name: str) -> dict | None:
         p = self.index / "outlines" / f"{map_name}.json"
         return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None

@@ -1,4 +1,4 @@
-"""Command line: ``sightline build`` makes the local index, ``sightline serve`` opens the board."""
+"""Command line: ``build`` makes the local index, ``serve`` opens the board, ``export`` writes a static demo."""
 from __future__ import annotations
 
 import argparse
@@ -28,6 +28,13 @@ def main(argv=None):
     s.add_argument("--port", type=int, default=8765)
     s.add_argument("--no-browser", action="store_true")
 
+    e = sub.add_parser("export", help="write the board for a few teams as a static site (results only, no event data)")
+    e.add_argument("--index", default=DEFAULT_INDEX)
+    e.add_argument("--out", default="../sightline-demo", help="where the site goes; never inside a repo")
+    e.add_argument("--team", action="append", required=True, help="team name or id (repeatable)")
+    e.add_argument("--rounds", type=int, default=6, help="how many rounds the round viewer can replay")
+    e.add_argument("--workers", type=int, default=4, help="parallel workers, at most 4")
+
     a = ap.parse_args(argv)
     if a.cmd == "build":
         from .ingest.build import build_index
@@ -44,6 +51,11 @@ def main(argv=None):
             import webbrowser
             threading.Timer(1.2, lambda: webbrowser.open(f"http://127.0.0.1:{a.port}/")).start()
         uvicorn.run(app, host="127.0.0.1", port=a.port, log_level="warning")
+    elif a.cmd == "export":
+        from .export import export_demo
+        info = export_demo(Path(a.index), Path(a.out), a.team, a.rounds, a.workers)
+        print(f"{info['teams']} teams, {info['maps']} team maps, {info['rounds']} replay rounds: "
+              f"{info['files']} files, {info['mb']} MB in {a.out}")
 
 
 if __name__ == "__main__":

@@ -60,7 +60,7 @@ def operator(store: Store, team_id: str, map_name: str, side: str = "defender", 
                g.game_number, CASE WHEN g.team1_id = r.team_id THEN g.team2 ELSE g.team1 END AS opponent
         FROM rounds r JOIN games g USING (game_id)
         WHERE r.team_id = ? AND g.map = ? AND r.side = ? {''.join(' AND ' + c for c in cond)}
-        ORDER BY g.started_at, r.round""", [team_id, map_name, side, *params])
+        ORDER BY g.started_at, r.game_id, r.round""", [team_id, map_name, side, *params])
     names = {(r["game_id"], r["player_id"]): (r["name"], r["agent"]) for r in store.q(
         "SELECT p.game_id, p.player_id, p.name, p.agent FROM players p JOIN games g USING (game_id) "
         "WHERE p.team_id = ? AND g.map = ?", [team_id, map_name])}
@@ -124,7 +124,7 @@ def operator(store: Store, team_id: str, map_name: str, side: str = "defender", 
         pos = store.con.execute("""
             SELECT p.game_id, p.round, p.t, p.x, p.y FROM positions p
             JOIN op_keys k ON k.game_id = p.game_id AND k.round = p.round AND k.player_id = p.player_id
-            WHERE p.phase = 1""").fetchall()
+            WHERE p.phase = 1 ORDER BY p.game_id, p.round, p.t, p.player_id, p.x, p.y""").fetchall()
         for label, lo, hi in WINDOWS:
             sel = [(x, y, g, rd) for g, rd, t, x, y in pos if lo <= t < hi]
             if not sel:
@@ -150,7 +150,8 @@ def operator(store: Store, team_id: str, map_name: str, side: str = "defender", 
         FROM kills k JOIN players p ON p.game_id = k.game_id AND p.player_id = k.killer
         JOIN rounds r ON r.game_id = k.game_id AND r.round = k.round AND r.team_id = p.team_id
         JOIN games g ON g.game_id = k.game_id
-        WHERE p.team_id = ? AND g.map = ? AND r.side = ? AND k.weapon = ? AND k.kx IS NOT NULL {extra}""",
+        WHERE p.team_id = ? AND g.map = ? AND r.side = ? AND k.weapon = ? AND k.kx IS NOT NULL {extra}
+        ORDER BY g.started_at, k.game_id, k.round, k.t, k.killer, k.victim""",
                     [team_id, map_name, side, weapon, *params])
     return {
         "team_id": team_id, "map": map_name, "side": side, "weapon": weapon, "rounds": n,

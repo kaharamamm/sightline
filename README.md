@@ -39,11 +39,26 @@ while another timed job runs on a shared machine. Both paths can also come from 
 The match data is licensed for the hackathon only: the index stays on your machine and is never
 committed (see `.gitignore`).
 
+## Make a demo site
+
+```
+uv run sightline export --index ../sightline-index --out ../sightline-demo --team Cloud9 --team Sentinels
+```
+
+`export` writes the board for the teams you name as plain files that any static host can serve. It
+carries results, not event data: setups, Operator holds and kill spots are centres with counts, and
+only a few named rounds (`--rounds`, 6 by default) can be replayed, at one position per second. The
+demo leaves out the player and recent-form filters, and offers buy types for the opening window only.
+
 ## How it works
 
 See [docs/METHODOLOGY.md](docs/METHODOLOGY.md). Stack: Python 3.12, zstandard + orjson for the
 feed, NumPy/SciPy for clustering and outlines, DuckDB over Parquet for queries, FastAPI, and a
 single ES module with SVG on the front end (no build step).
+
+## Continue the project
+
+Start with [AGENTS.md](AGENTS.md): current state, rules, where things are, and how to check a change.
 
 ## Licence
 

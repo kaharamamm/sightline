@@ -96,7 +96,9 @@ def setups(store: Store, team_id: str, map_name: str, side: str = "defender", wi
     if player:
         extra.append("p.player_id = ?"); xp.append(player)
     sql, ab = _casts_sql(store, cats, window, "r.team_id = ?", extra)
-    rows = store.q(sql, [map_name, side, *ab, team_id, *xp])
+    # clustering starts from the first of equally dense points, so the order must not vary between runs
+    rows = store.q(sql + " ORDER BY g.started_at, c.game_id, c.round, c.t, c.player, c.ability, c.x, c.y",
+                   [map_name, side, *ab, team_id, *xp])
     out = {"team_id": team_id, "map": map_name, "side": side, "window": window, "categories": list(cats),
            "rounds": base["n"], "maps": base["maps"], "first": base["first"], "last": base["last"],
            "casts": len(rows), "setups": []}

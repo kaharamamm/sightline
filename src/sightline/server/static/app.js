@@ -14,11 +14,27 @@ state.sel = +state.sel || 0;
 const cache = new Map();
 let TEAMS = [];
 
+// A demo made by `sightline export` has no server: this tag points at its folder of ready-made answers.
+const DEMO = (document.querySelector('meta[name="sightline-data"]') || {}).content || "";
+
+function load(url) {
+  if (!cache.has(url)) cache.set(url, fetch(url).then(r => (r.ok ? r.json() : r.json().catch(() => ({})).then(e => Promise.reject(e.detail || r.statusText || "not found")))));
+  return cache.get(url);
+}
 async function api(path, params = {}) {
+  if (DEMO) return demoApi(path.split("/").slice(2), params);
   const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== "" && v != null)).toString();
-  const key = path + "?" + q;
-  if (!cache.has(key)) cache.set(key, fetch(key).then(r => (r.ok ? r.json() : r.json().then(e => Promise.reject(e.detail || r.statusText)))));
-  return cache.get(key);
+  return load(path + "?" + q);
+}
+async function demoApi([what, id], p) {
+  if (what === "teams") return load(`${DEMO}/teams.json`);
+  if (what === "outline") return load(`${DEMO}/maps/${id}.json`);
+  if (what === "round") return load(`${DEMO}/rounds/${p.game}-${p.round}.json`);
+  if (what === "pool") return load(`${DEMO}/${p.team}/pool.json`);
+  const base = `${DEMO}/${p.team}/${p.map}`;
+  if (what === "setups") return (await load(`${base}/${p.side}-${p.window}.json`))[`${p.cats}|${p.round_type || ""}`];
+  const board = await load(`${base}/board.json`);
+  return what === "operator" ? board.operator[`${p.side}|${p.round_type || ""}`] : board[what];
 }
 function setState(patch, rerender = true) {
   Object.assign(state, patch);
@@ -62,7 +78,7 @@ function mapSVG(o, layers = "", { paper = false, pad = 26 } = {}) {
 }
 const MONO = `font-family="IBM Plex Mono, ui-monospace, monospace"`;
 
-function setupLayer(o, list, color, selIdx = -1, labels = 4) {
+function setupLayer(o, list, color, selIdx = -1, labels = 4, paper = false) {
   const F = o._f || (o._f = frameOf(o));
   const u = F.unit;
   const placed = [];
@@ -90,7 +106,7 @@ function setupLayer(o, list, color, selIdx = -1, labels = 4) {
       const a = F.A(s.aim), len = r + 26 * u;
       tick = `<line x1="${cx}" y1="${cy}" x2="${cx + Math.cos(a) * len}" y2="${cy + Math.sin(a) * len}" stroke="${color}" stroke-width="${3 * u}" stroke-linecap="round"/>`;
     }
-    const pts = i === selIdx ? s.points.map(p => { const [px, py] = F.P(p[0], p[1]); return `<circle cx="${px}" cy="${py}" r="${3 * u}" fill="${color}" fill-opacity=".6"/>`; }).join("") : "";
+    const pts = i === selIdx ? (s.points || []).map(p => { const [px, py] = F.P(p[0], p[1]); return `<circle cx="${px}" cy="${py}" r="${3 * u}" fill="${color}" fill-opacity=".6"/>`; }).join("") : "";
     const name = s.abilities.filter(a => a.rounds >= 0.3 * s.abilities[0].rounds).slice(0, 2).map(a => a.name).join(" + ");
     let lab = "";
     if (i < labels && s.rounds >= 4) {
@@ -102,7 +118,7 @@ function setupLayer(o, list, color, selIdx = -1, labels = 4) {
     }
     return `<g class="ring${i === selIdx ? " sel" : ""}" data-i="${i}">${pts}
       <circle class="r" cx="${cx}" cy="${cy}" r="${r}" fill="${color}" fill-opacity="${(0.1 + 0.35 * Math.min(1, s.share)).toFixed(2)}" stroke="${color}" stroke-width="${2.4 * u}"${dash}/>
-      ${tick}<text x="${cx}" y="${cy + 7 * u}" text-anchor="middle" ${MONO} font-size="${20 * u}" font-weight="600" fill="#0E1317">${i + 1}</text>${lab}</g>`;
+      ${tick}<text x="${cx}" y="${cy + 7 * u}" text-anchor="middle" ${MONO} font-size="${20 * u}" font-weight="600" fill="${paper ? "#1C2125" : "#F4F7F9"}">${i + 1}</text>${lab}</g>`;
   }).join("");
 }
 function heatLayer(o, holds, color, max) {
@@ -131,6 +147,7 @@ function roundSelect() {
   return `<select data-k="round_type">${o.map(([v, l]) => `<option value="${v}" ${state.round_type === v ? "selected" : ""}>${l}</option>`).join("")}</select>`;
 }
 function lastSelect() {
+  if (DEMO) return "";
   const o = [["", "All maps"], ["10", "Last 10 maps"], ["5", "Last 5 maps"], ["3", "Last 3 maps"]];
   return `<select data-k="last">${o.map(([v, l]) => `<option value="${v}" ${String(state.last || "") === v ? "selected" : ""}>${l}</option>`).join("")}</select>`;
 }
@@ -195,6 +212,8 @@ async function viewPrep(main) {
 async function viewUtil(main) {
   const pool = await api("/api/pool", { team: state.team });
   if (!state.map && pool.maps.length) state.map = pool.maps[0].map;
+  const buys = !DEMO || state.window === "setup";   // the demo has round types for the opening window only
+  if (!buys) state.round_type = "";
   const [o, s, flt] = await Promise.all([
     api(`/api/outline/${state.map}`),
     api("/api/setups", { team: state.team, map: state.map, side: state.side, window: state.window, cats: state.cats, round_type: state.round_type, player: state.player, last: state.last }),
@@ -204,11 +223,11 @@ async function viewUtil(main) {
   const list = s.setups;
   const sel = list[state.sel] || list[0];
   const sideLabel = state.side === "defender" ? "defence" : "attack";
-  const players = `<select data-k="player"><option value="">All players</option>${flt.players.map(p => `<option value="${p.id}" ${p.id === state.player ? "selected" : ""}>${esc(p.name)} · ${p.agents.map(cap).join(", ")}</option>`).join("")}</select>`;
+  const players = DEMO ? "" : `<select data-k="player"><option value="">All players</option>${flt.players.map(p => `<option value="${p.id}" ${p.id === state.player ? "selected" : ""}>${esc(p.name)} · ${p.agents.map(cap).join(", ")}</option>`).join("")}</select>`;
   const rows = list.map((x, i) => `<div class="row click ${x === sel ? "sel" : ""}" data-i="${i}"><div><div class="nm">${i + 1} · ${esc(x.abilities.filter(a => a.rounds >= 0.3 * x.abilities[0].rounds).slice(0, 2).map(a => a.name).join(" + "))}</div><div class="sub">${esc(x.players.slice(0, 2).map(p => p.name).join(", "))} ${liftTag(x)}</div></div>${chip(x.rounds, s.rounds, isUs() ? "self" : "opp")}</div>`).join("");
   let detail = "";
   if (sel) {
-    const refs = sel.refs.map(r => `<div class="row click" data-game="${r.game_id}" data-round="${r.round}" title="Watch this round"><span>${fmtDate(r.date)} · vs ${esc(r.opponent)} · map ${r.game} · R${r.round}</span><span class="ev">${r.t == null ? "buy" : (r.t < 0 ? "buy" : Math.round(r.t) + " s")} · ${r.won ? "won" : "lost"}</span></div>`).join("");
+    const refs = sel.refs.map(r => `<div class="row${!DEMO || r.watch ? " click" : ""}"${!DEMO || r.watch ? ` data-game="${r.game_id}" data-round="${r.round}" title="Watch this round"` : ""}><span>${r.watch ? '<b class="watch">Watch</b> ' : ""}${fmtDate(r.date)} · vs ${esc(r.opponent)} · map ${r.game} · R${r.round}</span><span class="ev">${r.t == null ? "buy" : (r.t < 0 ? "buy" : Math.round(r.t) + " s")} · ${r.won ? "won" : "lost"}</span></div>`).join("");
     const league = sel.league_share != null ? `<div class="row"><span class="sub">Other teams, same spot</span><span class="ev"><b>${pct(sel.league_share, 1)}%</b> of ${sel.league_rounds} rounds</span></div>` : "";
     detail = `<div class="pane"><h4>Spot ${list.indexOf(sel) + 1} · evidence</h4>
       <div class="ev" style="margin-bottom:6px"><b>${sel.rounds}</b> of <b>${s.rounds}</b> ${sideLabel} rounds · ${pct(sel.rounds, s.rounds)}% · ${s.maps} maps</div>
@@ -223,7 +242,7 @@ async function viewUtil(main) {
   main.innerHTML = `<div class="bar"><span class="title">Utility</span>${mapSelect(pool)}${seg("side", SIDES, isUs() ? "self" : "")}
       ${seg("window", [["setup", "Buy phase + 0–15 s"], ["early", "15–40 s"], ["late", "40 s +"], ["postplant", "Post-plant"]], isUs() ? "self" : "")}
       ${seg("cats", [["placeable", "Placeables"], ["recon", "Recon"], ["smoke", "Smokes"], ["stall", "Stall"], ["flash", "Flashes"]], isUs() ? "self" : "")}
-      ${roundSelect()}${lastSelect()}${players}</div>
+      ${buys ? roundSelect() : ""}${lastSelect()}${players}</div>
     <div class="work"><div class="mapbox">${empty || mapSVG(o, setupLayer(o, list, col, list.indexOf(sel)))}
       <div class="legend" style="position:absolute;left:16px;top:12px">ring = share of ${sideLabel} rounds · tick = aim · dashed = under 4 rounds</div></div>
     <div class="side"><div class="pane"><h4>Repeated setups · ${cap(state.map)} ${sideLabel}</h4>${rows || '<div class="sub">none</div>'}
@@ -258,9 +277,9 @@ async function viewOp(main) {
   main.innerHTML = `<div class="bar"><span class="title">Operator</span>${mapSelect(pool)}${seg("side", SIDES, isUs() ? "self" : "")}${roundSelect()}${lastSelect()}<span class="sp"></span>
       <span class="ev">${op.rounds} ${sideLabel} rounds</span></div>
     <div class="work"><div class="minis">${mini("0-20", "0–20 s")}${mini("20-40", "20–40 s")}${mini("40+", "40 s +")}
-      <div class="mini"><div class="k">Operator kills · ${op.kills.length}</div>${mapSVG(o, killLayer(o, op.kills, col))}</div></div>
+      <div class="mini"><div class="k">Operator kills · ${op.kills ? op.kills.length : op.kill_count}</div>${mapSVG(o, op.kills ? killLayer(o, op.kills, col) : heatLayer(o, op.kill_spots, col, Math.max(4, ...op.kill_spots.map(k => k.rounds))))}</div></div>
     <div class="side"><div class="pane"><h4>Who carries it</h4><div class="ev" style="margin-bottom:10px">Operator in <b>${op.rounds_with}</b> of <b>${op.rounds}</b> ${sideLabel} rounds · ${pct(op.rounds_with, op.rounds)}%</div><div class="bars">${bars || '<span class="sub">never bought</span>'}</div>
-      <div class="ev" style="margin-top:10px">${op.switches} hand-overs between rounds · ${op.mid_round_pickups} mid-round pick-ups</div></div>
+      <div class="ev" style="margin-top:10px">${op.switches} hand-over${op.switches === 1 ? "" : "s"} between rounds · ${op.mid_round_pickups} mid-round pick-up${op.mid_round_pickups === 1 ? "" : "s"}</div></div>
       <div class="pane"><h4>By round type</h4>${types}</div>
       <div class="pane"><h4>Early holds · first 20 s</h4>${early || '<span class="sub">no data</span>'}<div class="ev" style="margin-top:8px">forward / mid / back = how far toward the enemy spawn</div></div></div></div>`;
   bindControls(main);
@@ -329,8 +348,8 @@ async function viewCard(main) {
     <div class="paper" id="card"><h5>${esc(pool.team)} · ${cap(state.map)} · scouting card</h5>
       <div class="pm">${m.maps} maps (${m.wins}–${m.maps - m.wins}) · ${sd.rounds} defence and ${sa.rounds} attack rounds · ${fmtDate(sd.first)} – ${fmtDate(sd.last)} · numbers are rounds seen / rounds played</div>
       <div class="cols">
-        <div class="pc"><div class="k">Defence setups</div>${mapSVG(o, setupLayer(o, sd.setups.slice(0, 4), ink, -1, 0), { paper: true })}<ol>${top(sd)}</ol></div>
-        <div class="pc"><div class="k">Attack setups</div>${mapSVG(o, setupLayer(o, sa.setups.slice(0, 4), ink, -1, 0), { paper: true })}<ol>${top(sa)}</ol></div>
+        <div class="pc"><div class="k">Defence setups</div>${mapSVG(o, setupLayer(o, sd.setups.slice(0, 4), ink, -1, 0, true), { paper: true })}<ol>${top(sd)}</ol></div>
+        <div class="pc"><div class="k">Attack setups</div>${mapSVG(o, setupLayer(o, sa.setups.slice(0, 4), ink, -1, 0, true), { paper: true })}<ol>${top(sa)}</ol></div>
         <div class="pc"><div class="k">Operator on defence · first 20 s</div>${op.rounds_with >= 3 ? mapSVG(o, heatLayer(o, h, ink, Math.max(1, ...h.map(x => x.rounds))), { paper: true }) : mapSVG(o, "", { paper: true }) + '<div class="ev">Too few Operator rounds to map where it is held.</div>'}
           <div class="ev" style="margin-top:6px">Operator in <b>${op.rounds_with}/${op.rounds}</b> defence rounds${op.by_player.length ? " · " + esc(op.by_player.slice(0, 2).map(([n, c]) => `${n} ${c}`).join(", ")) : ""}</div></div>
       </div>
@@ -456,6 +475,7 @@ const VIEWS = { prep: viewPrep, util: viewUtil, op: viewOp, find: viewFind, card
 let seq = 0;
 async function render() {
   document.querySelectorAll(".nav a").forEach(a => a.classList.toggle("on", a.dataset.view === state.view));
+  document.body.classList.toggle("self", isUs());
   const main = $("#main");
   const my = ++seq;
   main.classList.add("loading");

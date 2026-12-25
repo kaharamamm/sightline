@@ -1,10 +1,12 @@
 """Analysis and API on the synthetic index (tests/synthetic.py), whose answers are known."""
 import json
 import math
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from fastapi.testclient import TestClient
 
+from sightline import export
 from sightline.analysis.findings import findings
 from sightline.analysis.operator import operator
 from sightline.analysis.outlines import build_outlines
@@ -107,3 +109,41 @@ def test_api(index):
     assert len(r["tracks"]) == 10 and r["casts"] and r["kills"]
     assert c.get("/api/findings", params={"team": T1, "map": "testmap"}).status_code == 200
     assert c.get("/api/round", params={"game": "nope", "round": 1}).status_code == 404
+
+
+def test_export_demo_has_results_but_no_event_data(index, tmp_path, monkeypatch):
+    monkeypatch.setattr(export, "ProcessPoolExecutor", ThreadPoolExecutor)
+    out = tmp_path / "demo"
+    info = export.export_demo(index, out, ["T1", "T2"], rounds=1)
+    assert info["teams"] == 2 and info["rounds"] == 1
+
+    page = (out / "index.html").read_text(encoding="utf-8")
+    assert 'name="sightline-data"' in page and '"/static/' not in page and "GRID eSports GmbH" in page
+    board = json.loads((out / "data" / T1 / "testmap" / "defender-setup.json").read_text(encoding="utf-8"))
+    top = board["placeable|"]["setups"][0]
+    assert top["rounds"] == 30 and "points" not in top and len(top["refs"]) <= export.MAX_REFS
+    ops = json.loads((out / "data" / T1 / "testmap" / "board.json").read_text(encoding="utf-8"))["operator"]
+    assert "kills" not in ops["defender|"] and ops["defender|"]["rounds_with"]
+
+    rounds = list((out / "data" / "rounds").glob("*.json"))
+    assert len(rounds) == 1                          # only the featured round carries positions
+    others = [f for f in (out / "data").rglob("*.json") if f not in rounds]
+    assert not any('"tracks"' in f.read_text(encoding="utf-8") for f in others)
+    watch = [r for s in board["placeable|"]["setups"] for r in s["refs"] if r.get("watch")]
+    assert watch and rounds[0].stem == f"{watch[0]['game_id']}-{watch[0]['round']}"
+
+
+def test_export_refuses_a_folder_it_did_not_make(index, tmp_path):
+    (tmp_path / "mine.txt").write_text("keep")
+    with pytest.raises(SystemExit):
+        export.export_demo(index, tmp_path, ["T1"])
+    assert (tmp_path / "mine.txt").exists()
+
+
+def test_focus_on_one_map_changes_nothing(index):
+    whole, one = Store(index), Store(index)
+    one.focus("testmap")
+    for side in ("defender", "attacker"):
+        assert setups(whole, T1, "testmap", side) == setups(one, T1, "testmap", side)
+        assert operator(whole, T1, "testmap", side) == operator(one, T1, "testmap", side)
+    assert findings(whole, T1, "testmap") == findings(one, T1, "testmap")

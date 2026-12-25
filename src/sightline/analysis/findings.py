@@ -31,7 +31,8 @@ def _pct(n, d):
 
 def _sites(store: Store, map_name: str):
     """Bomb sites estimated from all plants on the map (every team), lettered left to right on the board."""
-    rows = store.q("SELECT p.x, p.y FROM plants p JOIN games g USING (game_id) WHERE g.map = ?", [map_name])
+    rows = store.q("SELECT p.x, p.y FROM plants p JOIN games g USING (game_id) WHERE g.map = ? "
+                   "ORDER BY p.game_id, p.round, p.t", [map_name])
     if len(rows) < 10:
         return []
     xy = np.array([[r["x"], r["y"]] for r in rows], float)
