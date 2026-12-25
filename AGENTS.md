@@ -7,10 +7,11 @@ hackathon, Category 1 (submissions close 12-01-2027 22:00 Istanbul time). What i
 ## State (25-12-2026)
 
 - Working: ingest, the five screens, the round viewer with keyboard control, local Utility setup CSV export,
-  the static demo export; synthetic GRID parser tests. The CSV is aggregate-only and unavailable in the demo.
+  the static demo export, `sightline doctor` (read-only checks of the data and index), tests for all of these
+  on made-up data. The CSV is aggregate-only and unavailable in the demo.
 - Online demo: https://sightline-scout.pages.dev/ (Cloudflare Pages, 18 teams, no round replays because it is
   not settled that the data licence allows them on a public page). It must stay online until judging ends, 04-02-2027.
-- Next: `doctor` command, accessibility pass, `AI_SHOWCASE.md`, demo video.
+- Next: accessibility pass, `AI_SHOWCASE.md`, demo video.
 
 ## Rules
 

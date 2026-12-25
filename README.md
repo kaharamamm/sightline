@@ -28,6 +28,7 @@ repository (`stl-hackathon-2026-grid-starter`, with `meta/`, `val/` and `val-abi
 **outside** this repository.
 
 ```
+git clone https://github.com/cloud9esports/stl-hackathon-2026-grid-starter.git ../stl-hackathon-2026-grid-starter
 uv sync
 uv run sightline build --data ../stl-hackathon-2026-grid-starter --index ../sightline-index
 uv run sightline serve --index ../sightline-index
@@ -38,6 +39,8 @@ resumable) and writes a local Parquet index; `serve` opens the board at http://1
 `--map lotus --team Sentinels` builds a small subset first; `--pause-while REGEX` holds new work
 while another timed job runs on a shared machine. Both paths can also come from `STL_DATA_DIR` and
 `SIGHTLINE_INDEX`.
+
+`uv run sightline doctor` checks the data and index without changing them; it also accepts `--data` and `--index`.
 
 The match data is licensed for the hackathon only: the index stays on your machine and is never
 committed (see `.gitignore`).

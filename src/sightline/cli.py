@@ -1,4 +1,4 @@
-"""Command line: ``build`` makes the local index, ``serve`` opens the board, ``export`` writes a static demo."""
+"""Command line for building, serving, checking and exporting the board."""
 from __future__ import annotations
 
 import argparse
@@ -35,6 +35,10 @@ def main(argv=None):
     e.add_argument("--rounds", type=int, default=6, help="how many rounds the round viewer can replay")
     e.add_argument("--workers", type=int, default=4, help="parallel workers, at most 4")
 
+    d = sub.add_parser("doctor", help="check the data and index without changing them")
+    d.add_argument("--data", default=DEFAULT_DATA)
+    d.add_argument("--index", default=DEFAULT_INDEX)
+
     a = ap.parse_args(argv)
     if a.cmd == "build":
         from .ingest.build import build_index
@@ -56,6 +60,16 @@ def main(argv=None):
         info = export_demo(Path(a.index), Path(a.out), a.team, a.rounds, a.workers)
         print(f"{info['teams']} teams, {info['maps']} team maps, {info['rounds']} replay rounds: "
               f"{info['files']} files, {info['mb']} MB in {a.out}")
+    elif a.cmd == "doctor":
+        from .doctor import _quote, inspect
+        report = inspect(Path(a.data), Path(a.index))
+        for check in report.checks:
+            print(f"{check.status} {check.message}" + (f" Fix: {check.fix}" if check.fix else ""))
+        if report.board_ready:
+            print(f"The board can run: uv run sightline serve --index {_quote(a.index)}")
+        else:
+            print("The board cannot run yet: fix the MISSING lines first (data before index).")
+            raise SystemExit(1)
 
 
 if __name__ == "__main__":
