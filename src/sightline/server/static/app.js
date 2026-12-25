@@ -218,7 +218,7 @@ async function viewPrep(main) {
     ${ours ? `<th class="n">${esc(ours.team)} W–L</th><th class="n">${esc(ours.team)} rounds won</th><th class="n">Our edge</th>` : ""}<th>Data</th></tr>`;
   const top = pool.maps.slice(0, 3).map(m => `<div class="row click" data-map="${m.map}"><span class="nm">${cap(m.map)}</span><span class="chip ${isUs() ? "self" : "opp"}">${m.maps} maps · ${m.wins}–${m.maps - m.wins}</span></div>`).join("");
   main.innerHTML = `<div class="bar"><span class="title">Match prep · ${esc(pool.team)}</span>${vsSel}<span class="sp"></span><span class="ev"><b>${total}</b> maps in the data</span></div>
-    <div class="work"><div class="pane" style="padding:0;align-self:start;overflow:auto"><table class="t">${head}${rows}</table></div>
+    <div class="work${ours ? " compare" : ""}"><div class="pane" style="padding:0;align-self:start;overflow:auto"><table class="t">${head}${rows}</table></div>
     <div class="side"><div class="pane"><h4>Most played</h4>${top}</div>
     <div class="pane"><h4>How to read it</h4><div class="sub" style="font-size:13px;color:#C9D1D7">Pick a map to open its utility board. "Our edge" is our share of rounds won on the map minus theirs, in points; it is grey when either side has fewer than 3 maps there. Maps with fewer than 4 games are thin samples: read their patterns as hints, not habits.</div></div></div></div>`;
   main.querySelectorAll("[data-map]").forEach(el => {
@@ -266,7 +266,7 @@ async function viewUtil(main) {
       ${seg("cats", [["placeable", "Placeables"], ["recon", "Recon"], ["smoke", "Smokes"], ["stall", "Stall"], ["flash", "Flashes"]], isUs() ? "self" : "")}
       ${buys ? roundSelect() : ""}${lastSelect()}${players}${DEMO ? "" : `<a class="btn" id="export-csv" href="/api/setups.csv?${esc(setupQuery)}">Export CSV</a>`}</div>
     <div class="work"><div class="mapbox">${empty || mapSVG(o, setupLayer(o, list, col, list.indexOf(sel), 4, false, true), { label: `${cap(state.map)}, ${sideLabel} setups, ${list.length} spots`, interactive: true })}
-      <div class="legend" style="position:absolute;left:16px;top:12px">ring = share of ${sideLabel} rounds · tick = aim · dashed = under 4 rounds</div></div>
+      <div class="legend over">ring = share of ${sideLabel} rounds · tick = aim · dashed = under 4 rounds</div></div>
     <div class="side"><div class="pane"><h4>Repeated setups · ${cap(state.map)} ${sideLabel}</h4>${rows || '<div class="sub">none</div>'}
       <div class="ev" style="margin-top:8px">${s.casts} casts in ${s.rounds} rounds · ${fmtDate(s.first)} – ${fmtDate(s.last)}</div></div>${detail}</div></div>`;
   bindControls(main);

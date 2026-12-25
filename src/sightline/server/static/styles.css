@@ -131,12 +131,6 @@ select,input{font:13px var(--sans);background:var(--panel-2);color:var(--text);b
 .minis .mini svg{width:100%;height:auto;overflow:visible}
 .vs select{width:100%;margin-top:4px}
 .nav .credit{font-size:11px;line-height:1.45;color:var(--muted);padding:12px 10px 0}
-@media (max-width:1100px){
-  .work{grid-template-columns:1fr}
-  .side{max-height:none}
-  .minis{grid-template-columns:1fr 1fr}
-  .app{grid-template-columns:180px 1fr}
-}
 .minis{grid-template-columns:1fr 1fr;align-content:start}
 .lift{display:inline-block;white-space:nowrap;margin-top:2px}
 .paper{color-scheme:light;max-width:1180px;border-radius:var(--r)}
@@ -164,3 +158,53 @@ select,input{font:13px var(--sans);background:var(--panel-2);color:var(--text);b
 .vctl{display:flex;align-items:center;gap:12px}
 .vctl input[type=range]{flex:1;accent-color:var(--opp)}
 #vtime{min-width:120px}
+.legend.over{position:absolute;left:16px;top:12px}
+/* the comparison table needs the full width */
+@media screen and (max-width:1400px){
+  .work.compare{display:flex;flex-direction:column;flex:none}
+  .work.compare>.pane{width:100%}
+  .work.compare>.side{flex-direction:row;overflow:visible;max-height:none}
+  .work.compare>.side>.pane{flex:1 1 0}
+}
+/* small windows: map and list stay side by side; the map takes the height it needs */
+@media screen and (max-width:1180px){
+  .app{grid-template-columns:160px minmax(0,1fr)}
+  .nav{padding:18px 8px}
+  .main{padding:16px}
+  .work{grid-template-columns:minmax(0,1fr) 290px;gap:12px}
+  .mapbox{min-height:0}
+  table.t td,table.t th{padding-left:6px;padding-right:6px}
+  .vbody{grid-template-columns:minmax(0,1fr) 270px}
+}
+/* narrow windows and phones: one column and the whole page scrolls */
+@media screen and (max-width:860px){
+  html,body,.screen,.app{height:auto}
+  .screen{overflow:visible}
+  .app{display:flex;flex-wrap:wrap;align-items:center;align-content:flex-start;min-height:100vh;padding-top:10px}
+  .nav{display:contents}
+  .brand{margin:0 12px 0 16px}
+  .nav button{padding:8px 10px}
+  .nav .sep{display:none}
+  .nav .vs{margin:0;padding:6px 16px 0;flex:1 1 100%}
+  .nav .credit{order:2;flex:1 1 100%;padding:0 16px 16px}
+  .main{flex:1 1 100%;min-width:0;overflow:visible}
+  .work{display:flex;flex-direction:column;align-items:stretch;flex:none}
+  .work>.pane{max-width:100%}
+  .side{overflow:visible;max-height:none}
+  .vs select{max-width:360px;display:block}
+  .bar select{max-width:100%}
+  .mapbox svg{max-height:none}
+  .paper{min-height:0;padding:20px}
+  .viewer{padding:0}
+  .vbox{height:100%;border:0;border-radius:0}
+  .vbody{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,3fr) minmax(0,2fr)}
+  .vctl{flex-wrap:wrap}
+}
+@media screen and (max-width:600px){
+  .minis,.finding,.paper .cols{grid-template-columns:minmax(0,1fr)}
+  .paper ol.two{columns:1}
+  .seg{flex-wrap:wrap}
+  .work.compare>.side{flex-direction:column}
+  .mapbox{flex-direction:column-reverse}
+  .legend.over{position:static;margin-bottom:8px}
+}
