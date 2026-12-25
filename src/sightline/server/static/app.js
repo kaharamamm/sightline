@@ -17,8 +17,16 @@ let TEAMS = [];
 // A demo made by `sightline export` has no server: this tag points at its folder of ready-made answers.
 const DEMO = (document.querySelector('meta[name="sightline-data"]') || {}).content || "";
 
+async function fetchJSON(url, tries = 3) {
+  for (let i = 1; ; i++) {
+    const r = await fetch(url).catch(() => null);         // null: no connection
+    if (r && r.ok) return r.json();
+    if (i < tries && (!r || r.status >= 500)) { await new Promise(done => setTimeout(done, 600 * i)); continue; }
+    throw (r && (await r.json().catch(() => ({}))).detail) || "the data did not arrive. Reload the page to try again.";
+  }
+}
 function load(url) {
-  if (!cache.has(url)) cache.set(url, fetch(url).then(r => (r.ok ? r.json() : r.json().catch(() => ({})).then(e => Promise.reject(e.detail || r.statusText || "not found")))));
+  if (!cache.has(url)) cache.set(url, fetchJSON(url).catch(e => { cache.delete(url); throw e; }));   // a failure is not remembered
   return cache.get(url);
 }
 async function api(path, params = {}) {
@@ -516,4 +524,4 @@ async function init() {
   });
   render();
 }
-init();
+init().catch(e => { $("#main").innerHTML = `<div class="empty">Could not load: ${esc(e)}</div>`; });

@@ -16,6 +16,8 @@ with the sample behind every number:
 - **Print card:** one page per map for the team room.
 - **Self-scout:** pick Cloud9 or Cloud9 GC to see what an opponent can read about us (drawn in blue).
 
+**Try it:** [sightline-scout.pages.dev](https://sightline-scout.pages.dev/) (18 teams, no round replays).
+
 Map outlines are drawn from where players stood, so the tool ships no game art.
 
 ## Run it
@@ -47,8 +49,9 @@ uv run sightline export --index ../sightline-index --out ../sightline-demo --tea
 
 `export` writes the board for the teams you name as plain files that any static host can serve. It
 carries results, not event data: setups, Operator holds and kill spots are centres with counts, and
-only a few named rounds (`--rounds`, 6 by default) can be replayed, at one position per second. The
-demo leaves out the player and recent-form filters, and offers buy types for the opening window only.
+only a few named rounds (`--rounds`, 6 by default, 0 for none) can be replayed, at one position per
+second. The demo leaves out the player and recent-form filters, and offers buy types for the opening
+window only.
 
 ## How it works
 

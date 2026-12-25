@@ -7,8 +7,9 @@ hackathon, Category 1 (submissions close 12-01-2027 22:00 Istanbul time). What i
 ## State (25-12-2026)
 
 - Working: ingest, the five screens, the round viewer, the static demo export.
-- The demo for 18 teams is exported to `../sightline-demo` but not online yet.
-- Next: put the demo online, parser test, keyboard control in the round viewer, CSV export,
+- Online demo: https://sightline-scout.pages.dev/ (Cloudflare Pages, 18 teams, no round replays because it is
+  not settled that the data licence allows them on a public page). It must stay online until judging ends, 04-02-2027.
+- Next: parser test, keyboard control in the round viewer, CSV export,
   `doctor` command, accessibility pass, `AI_SHOWCASE.md`, demo video.
 
 ## Rules
@@ -37,6 +38,10 @@ uv sync
 uv run sightline serve --index ../sightline-index
 uv run pytest -q
 ```
+
+Update the demo: `sightline export --rounds 0 --out ../sightline-demo-online --team ...`, look at it locally, then
+`npx wrangler@4.60.0 pages deploy ../sightline-demo-online --project-name sightline-scout --branch main`
+(newer Wrangler versions no longer create Pages projects; publishing needs the owner's yes).
 
 A change is finished when the tests pass, the screens it touches were looked at in a browser, this
 file and the README are still true, and it is committed and pushed to `main`.

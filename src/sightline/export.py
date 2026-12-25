@@ -177,6 +177,10 @@ def export_demo(index: Path, out: Path, wanted: list[str], rounds: int = 6, work
     _prepare(out)
     shutil.copytree(STATIC, out / "static", ignore=shutil.ignore_patterns("index.html"))
     (out / "index.html").write_text(_page(len(teams)), encoding="utf-8", newline="\n")
+    # read by static hosts such as Cloudflare Pages; a missing file must be a 404, not the front page
+    (out / "404.html").write_text("<!DOCTYPE html><title>Not found</title><p>Not found.</p>\n", encoding="utf-8", newline="\n")
+    (out / "_headers").write_text("/*\n  X-Robots-Tag: noindex\n  X-Content-Type-Options: nosniff\n"
+                                  "  Referrer-Policy: no-referrer\n", encoding="utf-8", newline="\n")
     _write(out / "data" / "teams.json", sorted(teams, key=lambda t: t["name"]))
 
     pools = {t["id"]: queries.pool(store, t["id"]) for t in teams}

@@ -119,6 +119,7 @@ def test_export_demo_has_results_but_no_event_data(index, tmp_path, monkeypatch)
 
     page = (out / "index.html").read_text(encoding="utf-8")
     assert 'name="sightline-data"' in page and '"/static/' not in page and "GRID eSports GmbH" in page
+    assert (out / "404.html").exists() and "noindex" in (out / "_headers").read_text(encoding="utf-8")
     board = json.loads((out / "data" / T1 / "testmap" / "defender-setup.json").read_text(encoding="utf-8"))
     top = board["placeable|"]["setups"][0]
     assert top["rounds"] == 30 and "points" not in top and len(top["refs"]) <= export.MAX_REFS
