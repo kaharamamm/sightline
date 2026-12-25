@@ -1,6 +1,6 @@
 :root{
   --bg:#0E1317; --panel:#151C21; --panel-2:#1A232A; --line:#27323B; --line-2:#33414C;
-  --text:#E4E9ED; --muted:#8B98A3; --faint:#5E6B75;
+  --text:#E4E9ED; --muted:#8B98A3; --faint:#707D87;
   --opp:#F0A04B; --opp-deep:#D9622B; --opp-soft:rgba(240,160,75,.16);
   --self:#4DA8E8; --self-soft:rgba(77,168,232,.16);
   --good:#58C08C; --weak:#D6B35C;
@@ -23,10 +23,10 @@ body{margin:0;background:#0A0E11;color:var(--text);font:15px/1.5 var(--sans)}
 .btn{font:13px var(--sans);padding:7px 12px;border-radius:3px;border:1px solid var(--line-2);background:var(--panel-2);color:var(--text);text-decoration:none}
 .btn.on{border-color:var(--opp);color:#F6C68E;background:var(--opp-soft)}
 .seg{display:inline-flex;border:1px solid var(--line-2);border-radius:3px;overflow:hidden}
-.seg span{font:12px var(--sans);padding:6px 10px;color:var(--muted);border-right:1px solid var(--line-2)}
-.seg span:last-child{border-right:0}
-.seg span.on{background:var(--panel-2);color:var(--text);box-shadow:inset 0 -2px 0 var(--opp)}
-.seg.self span.on{box-shadow:inset 0 -2px 0 var(--self)}
+.seg button{font:12px var(--sans);padding:6px 10px;color:var(--muted);border:0;border-right:1px solid var(--line-2);background:transparent}
+.seg button:last-child{border-right:0}
+.seg button.on{background:var(--panel-2);color:var(--text);box-shadow:inset 0 -2px 0 var(--opp)}
+.seg.self button.on{box-shadow:inset 0 -2px 0 var(--self)}
 /* screens */
 .screen{border:1px solid var(--line-2);border-radius:6px;overflow:hidden;background:var(--bg);margin-bottom:12px}
 .app{display:grid;grid-template-columns:220px 1fr;min-height:720px}
@@ -34,8 +34,8 @@ body{margin:0;background:#0A0E11;color:var(--text);font:15px/1.5 var(--sans)}
 .brand{font-weight:700;letter-spacing:.06em;font-size:14px;margin:0 6px 18px;display:flex;align-items:center;gap:8px}
 .brand i{width:14px;height:14px;border:2px solid var(--opp);border-radius:50%;position:relative;display:inline-block}
 .brand i:after{content:"";position:absolute;left:50%;top:-5px;bottom:-5px;width:2px;margin-left:-1px;background:var(--opp)}
-.nav a{font-size:14px;color:var(--muted);padding:8px 10px;border-radius:3px;text-decoration:none;display:flex;justify-content:space-between}
-.nav a.on{background:var(--panel-2);color:var(--text)}
+.nav button{font:14px/1.5 var(--sans);color:var(--muted);padding:8px 10px;border:0;background:transparent;text-align:left;border-radius:3px;display:flex;justify-content:space-between}
+.nav button.on{background:var(--panel-2);color:var(--text)}
 .nav .sep{height:1px;background:var(--line);margin:12px 4px}
 .nav .vs{font-size:12px;color:var(--faint);padding:0 10px;margin-top:auto}
 .main{padding:18px 22px;display:flex;flex-direction:column;gap:14px}
@@ -92,21 +92,25 @@ html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 var(--sans)}
 .screen{border:0;border-radius:0;margin:0;height:100vh}
 .app{min-height:100vh;height:100vh}
-.nav a{cursor:pointer;user-select:none}
-.nav a:hover{color:var(--text)}
+.nav button{cursor:pointer;user-select:none}
+.nav button:hover{color:var(--text)}
 .main{overflow:auto}
 select,input{font:13px var(--sans);background:var(--panel-2);color:var(--text);border:1px solid var(--line-2);border-radius:3px;padding:6px 8px}
-select:focus,input:focus{outline:1px solid var(--opp);outline-offset:0}
-.seg span{cursor:pointer;user-select:none}
-.seg span:hover{color:var(--text)}
+:focus-visible{outline:2px solid var(--opp);outline-offset:2px}
+.seg button{cursor:pointer;user-select:none}
+.seg button:hover{color:var(--text)}
+.seg button:focus-visible{outline-offset:-2px}
 .btn{cursor:pointer}
 .btn:hover{border-color:var(--muted)}
+.plain{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
 .work{grid-template-columns:minmax(0,1fr) 340px;min-height:0}
 .mapbox{min-height:560px}
 .mapbox svg{max-height:calc(100vh - 170px)}
+.mapbox svg svg{height:100%;max-height:none}
 .mapbox .ring{cursor:pointer}
 .mapbox .ring:hover circle.r{stroke-width:4}
 .mapbox .ring.sel circle.r{stroke:#fff;stroke-width:3.5}
+.mapbox .ring:focus-visible circle.r{stroke:var(--text);stroke-width:6}
 .side{overflow:auto;max-height:calc(100vh - 120px)}
 .row.click{cursor:pointer}
 .row.click:hover{background:rgba(255,255,255,.02)}

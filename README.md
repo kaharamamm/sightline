@@ -20,6 +20,7 @@ with the sample behind every number:
 **Try it:** [sightline-scout.pages.dev](https://sightline-scout.pages.dev/) (18 teams, no round replays).
 
 Map outlines are drawn from where players stood, so the tool ships no game art.
+The local board supports keyboard navigation, labelled maps and a keyboard-controlled round viewer.
 
 ## Run it
 

@@ -8,7 +8,7 @@
 </head>
 <body>
 <div class="screen"><div class="app">
-  <nav class="nav"><div class="brand"><i></i>SIGHTLINE</div><div id="result">Running…</div></nav>
+  <nav class="nav"><div class="brand"><i></i>SIGHTLINE</div><button type="button" data-view="prep">Match prep</button><button type="button" data-view="util">Utility</button><select id="team" aria-label="Team"></select><div id="result">Running…</div></nav>
   <main class="main" id="main"></main>
 </div></div>
 <div class="tip" id="tip"></div>
@@ -16,19 +16,25 @@
 const result = document.querySelector("#result");
 try {
   const source = await (await fetch("../src/sightline/server/static/app.js")).text();
-  const pool = { team: "T1", maps: [{ map: "testmap", maps: 3 }] };
+  const pool = { team: "T1", maps: [{ map: "testmap", maps: 3, wins: 2, def_rounds: 20, def_won: 10, atk_rounds: 20, atk_won: 10 }] };
   const filters = { players: [{ id: "p1&x", name: "Player", agents: ["cypher"] }] };
   const outline = { paths: ["M0 0 L1000 0 L1000 1000 L0 1000 Z"], frame: { x0: 0, y1: 1000, s: 1 } };
+  const round = { game: { map: "testmap", started_at: "2025-01-01", game_number: 1 }, round: 1,
+    teams: [{ team_id: "1", team: "T1", side: "defender", won: true }, { team_id: "2", team: "Other" }],
+    players: [{ id: "p1", team_id: "1", name: "Player" }], tracks: { p1: [[-20, 0, 0], [10, 300, 0]] },
+    casts: [], kills: [], plant: null };
   const spot = { x: 500, y: 500, aim: 0, rounds: 30, share: 30 / 36, abilities: [{ name: "Trapwire", rounds: 30 }],
     players: [{ name: "Player (Cypher)", rounds: 30 }], buy_phase: 30, casts: 30, league_share: 0, league_rounds: 36,
-    round_win_rate: 0.5, refs: [] };
-  const setups = { setups: [spot], rounds: 36, maps: 3, casts: 30, first: "2025-01-01", last: "2025-01-03" };
+    round_win_rate: 0.5, refs: [{ game_id: "g1", round: 1, date: "2025-01-01", opponent: "Other", game: 1 }] };
+  const setups = { setups: [spot, { ...spot, x: 200, abilities: [{ name: "Smoke", rounds: 30 }] }], rounds: 36, maps: 3, casts: 30, first: "2025-01-01", last: "2025-01-03" };
   let latestQuery = "";
   window.fetch = async url => {
     url = String(url);
     let data;
-    if (url.includes("/api/pool") || url.endsWith("/pool.json")) data = pool;
+    if (url.includes("/api/teams")) data = [{ id: "1", name: "T1", maps: 3 }];
+    else if (url.includes("/api/pool") || url.endsWith("/pool.json")) data = pool;
     else if (url.includes("/api/outline") || url.endsWith("/maps/testmap.json")) data = outline;
+    else if (url.includes("/api/round")) data = round;
     else if (url.includes("/api/setups?")) { latestQuery = url.split("?")[1]; data = setups; }
     else if (url.includes("/api/filters")) data = filters;
     else if (url.endsWith("/defender-setup.json")) data = { "placeable|full": setups };
@@ -36,7 +42,7 @@ try {
     else throw new Error(`Unexpected request: ${url}`);
     return { ok: true, json: async () => data };
   };
-  const app = source.replace(/^init\(\)\.catch\(.*$/m, "window.utilityTest = { state, render };");
+  const app = source.replace(/^init\(\)\.catch\(.*$/m, "window.utilityTest = { state, render, init };");
   async function loadApp(demo) {
     const meta = document.querySelector('meta[name="sightline-data"]');
     if (meta) meta.remove();
@@ -61,10 +67,40 @@ try {
   }
   const live = await loadApp(false);
   let params = checkLink();
+  check([...document.querySelectorAll("select")].every(el => el.getAttribute("aria-label") || el.labels?.length), "select without an accessible name");
+  check(document.querySelector('svg[role="img"][aria-label*="Testmap"]'), "map has no accessible name");
+  const mapImage = document.querySelector('.mapbox svg svg[role="img"]');
+  const baseMatrix = mapImage.getScreenCTM(), spotsMatrix = mapImage.parentElement.getScreenCTM();
+  check(["a", "b", "c", "d", "e", "f"].every(k => Math.abs(baseMatrix[k] - spotsMatrix[k]) < 0.001), "map and spot layers are misaligned");
+  const activate = el => {
+    el.focus();
+    const event = new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true });
+    el.dispatchEvent(event);
+    if (!event.defaultPrevented && el.tagName === "BUTTON") el.click();
+  };
+  const secondSpot = document.querySelector('.ring[data-i="1"]');
+  check(secondSpot && secondSpot.getAttribute("role") === "button" && secondSpot.getAttribute("aria-label"), "map spot is not an accessible control");
+  activate(secondSpot);
+  await waitFor(() => document.querySelector('.ring[data-i="1"].sel'));
+  check(document.activeElement.matches('.ring[data-i="1"]'), "map selection lost keyboard focus");
+  const firstRow = document.querySelector('.row[data-i="0"]');
+  firstRow.focus();
+  firstRow.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+  await waitFor(() => document.querySelector('.row[data-i="0"].sel'));
+  check(document.activeElement.matches('.row[data-i="0"]'), "row selection lost keyboard focus");
+  const evidence = document.querySelector('[data-game][role="button"][tabindex="0"]');
+  check(evidence, "evidence round is not keyboard accessible");
+  activate(evidence);
+  await waitFor(() => document.querySelector('[role="dialog"]'));
+  document.querySelector("#vclose").click();
+  check(document.activeElement === evidence, "viewer did not return focus to the evidence round");
   check(params.get("player") === "p1&x" && params.get("last") === "3" && params.get("round_type") === "full",
     "initial filters are missing");
-  document.querySelector('[data-k="side"][data-v="attacker"]').click();
+  const attacker = document.querySelector('[data-k="side"][data-v="attacker"]');
+  activate(attacker);
   await waitFor(() => new URLSearchParams(document.querySelector("#export-csv").search).get("side") === "attacker");
+  check(document.querySelector('[data-k="side"][data-v="attacker"]').getAttribute("aria-pressed") === "true", "selected filter state not exposed");
+  check(document.activeElement.matches('[data-k="side"][data-v="attacker"]'), "filter selection lost keyboard focus");
   params = checkLink();
   check(params.get("side") === "attacker", "side filter not exported");
   const last = document.querySelector('select[data-k="last"]');
@@ -76,6 +112,16 @@ try {
   check(!document.querySelector("#export-csv"), "demo exposes export");
   await live.render();
   checkLink();
+  await live.init();
+  const prep = document.querySelector('[data-view="prep"]');
+  activate(prep);
+  await waitFor(() => document.querySelector('.t [data-map]'));
+  check(prep.getAttribute("aria-current") === "page", "navigation state not exposed");
+  const mapRow = document.querySelector('.t [data-map]'), mapButton = mapRow.querySelector("button");
+  check(!mapRow.hasAttribute("role") && mapButton && mapButton.tabIndex === 0, "map row must stay a table row with a button in it");
+  activate(mapButton);
+  await waitFor(() => document.querySelector("#export-csv"));
+  check(document.activeElement.matches('select[data-k="map"]'), "changing views lost keyboard focus");
   result.textContent = "PASS";
   document.documentElement.dataset.result = "pass";
 } catch (error) {

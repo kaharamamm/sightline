@@ -70,23 +70,24 @@ function frameOf(o) {
 }
 function placeLabels(o, paper) {
   const F = o._f || (o._f = frameOf(o));
-  const u = F.unit, ink = paper ? "#7A7F82" : "#5E6B75";
+  const u = F.unit, ink = paper ? "#5B6267" : "var(--muted)";   // site letters: 3:1 on the map, enough for large text
   const sites = (o.sites || []).map(s => { const [x, y] = F.P(s.x, s.y);
-    return `<text x="${x}" y="${y + 26 * u}" text-anchor="middle" font-family="IBM Plex Sans, system-ui, sans-serif" font-size="${78 * u}" font-weight="700" fill="${ink}" fill-opacity=".55">${s.id}</text>`; }).join("");
+    return `<text x="${x}" y="${y + 26 * u}" text-anchor="middle" font-family="IBM Plex Sans, system-ui, sans-serif" font-size="${78 * u}" font-weight="700" fill="${ink}" fill-opacity="${paper ? ".8" : ".66"}">${s.id}</text>`; }).join("");
   const sp = Object.entries(o.spawns || {}).map(([side, p]) => { const [x, y] = F.P(p[0], p[1]);
     return `<text x="${x}" y="${y + 9 * u}" text-anchor="middle" ${MONO} font-size="${26 * u}" letter-spacing="${3 * u}" fill="${ink}">${side === "attacker" ? "ATK" : "DEF"}</text>`; }).join("");
   return sites + sp;
 }
-function mapSVG(o, layers = "", { paper = false, pad = 26 } = {}) {
+function mapSVG(o, layers = "", { paper = false, pad = 26, label = "Map", interactive = false } = {}) {
   const F = o._f || (o._f = frameOf(o));
   const [x0, y0, x1, y1] = F.bb;
-  return `<svg viewBox="${x0 - pad} ${y0 - pad} ${x1 - x0 + 2 * pad} ${y1 - y0 + 2 * pad}" xmlns="http://www.w3.org/2000/svg">
-    <path d="${o.paths.join(" ")}" fill="${paper ? "#E4DFD4" : "var(--map-fill)"}" fill-rule="evenodd" stroke="${paper ? "#9AA0A3" : "var(--map-edge)"}" stroke-width="${2.2 * F.unit}" stroke-linejoin="round"/>
-    ${placeLabels(o, paper)}${layers}</svg>`;
+  const box = `${x0 - pad} ${y0 - pad} ${x1 - x0 + 2 * pad} ${y1 - y0 + 2 * pad}`;
+  const base = `<path d="${o.paths.join(" ")}" fill="${paper ? "#E4DFD4" : "var(--map-fill)"}" fill-rule="evenodd" stroke="${paper ? "#9AA0A3" : "var(--map-edge)"}" stroke-width="${2.2 * F.unit}" stroke-linejoin="round"/>${placeLabels(o, paper)}`;
+  if (interactive) return `<svg role="group" aria-label="${esc(label)}" viewBox="${box}" xmlns="http://www.w3.org/2000/svg"><svg role="img" aria-label="${esc(label)}" x="${x0 - pad}" y="${y0 - pad}" width="100%" height="100%" viewBox="${box}">${base}</svg>${layers}</svg>`;
+  return `<svg role="img" aria-label="${esc(label)}" viewBox="${box}" xmlns="http://www.w3.org/2000/svg">${base}${layers}</svg>`;
 }
 const MONO = `font-family="IBM Plex Mono, ui-monospace, monospace"`;
 
-function setupLayer(o, list, color, selIdx = -1, labels = 4, paper = false) {
+function setupLayer(o, list, color, selIdx = -1, labels = 4, paper = false, interactive = false) {
   const F = o._f || (o._f = frameOf(o));
   const u = F.unit;
   const placed = [];
@@ -124,7 +125,7 @@ function setupLayer(o, list, color, selIdx = -1, labels = 4, paper = false) {
       const lead = Math.abs(ly + h / 2 - cy) > 1 ? `<line x1="${cx + (lx > cx ? r : -r)}" y1="${cy}" x2="${ax}" y2="${ly + h / 2}" stroke="#5E6B75" stroke-width="${1.2 * u}"/>` : "";
       lab = `${lead}<g ${MONO} font-size="${22 * u}"><rect x="${lx}" y="${ly}" width="${w}" height="${h}" rx="${4 * u}" fill="#0E1317" fill-opacity=".92" stroke="#33414C" stroke-width="${u}"/><text x="${lx + 8 * u}" y="${ly + 24 * u}" fill="#E4E9ED">${esc(name)} <tspan fill="${color}">${s.rounds}/${Math.round(s.rounds / s.share)}</tspan></text></g>`;
     }
-    return `<g class="ring${i === selIdx ? " sel" : ""}" data-i="${i}">${pts}
+    return `<g class="ring${i === selIdx ? " sel" : ""}"${interactive ? ` data-i="${i}" role="button" tabindex="0" aria-pressed="${i === selIdx}" aria-label="${esc(`Spot ${i + 1}, ${name}, ${s.rounds} rounds`)}"` : ""}>${pts}
       <circle class="r" cx="${cx}" cy="${cy}" r="${r}" fill="${color}" fill-opacity="${(0.1 + 0.35 * Math.min(1, s.share)).toFixed(2)}" stroke="${color}" stroke-width="${2.4 * u}"${dash}/>
       ${tick}<text x="${cx}" y="${cy + 7 * u}" text-anchor="middle" ${MONO} font-size="${20 * u}" font-weight="600" fill="${paper ? "#1C2125" : "#F4F7F9"}">${i + 1}</text>${lab}</g>`;
   }).join("");
@@ -145,22 +146,30 @@ function killLayer(o, kills, color) {
 }
 
 /* ---------------- shared bits ---------------- */
-const seg = (key, opts, cls = "") => `<div class="seg ${cls}">${opts.map(([v, l]) => `<span data-k="${key}" data-v="${v}" class="${state[key] === v ? "on" : ""}">${l}</span>`).join("")}</div>`;
+const seg = (key, opts, cls = "") => `<div class="seg ${cls}">${opts.map(([v, l]) => `<button type="button" data-k="${key}" data-v="${v}" class="${state[key] === v ? "on" : ""}" aria-pressed="${state[key] === v}">${l}</button>`).join("")}</div>`;
 const SIDES = [["defender", "Defence"], ["attacker", "Attack"]];
 function mapSelect(pool) {
-  return `<select data-k="map">${pool.maps.map(m => `<option value="${m.map}" ${m.map === state.map ? "selected" : ""}>${cap(m.map)} · ${m.maps}</option>`).join("")}</select>`;
+  return `<select data-k="map" aria-label="Map">${pool.maps.map(m => `<option value="${m.map}" ${m.map === state.map ? "selected" : ""}>${cap(m.map)} · ${m.maps}</option>`).join("")}</select>`;
 }
 function roundSelect() {
   const o = [["", "All buys"], ["pistol", "Pistol"], ["eco", "Eco"], ["half", "Half buy"], ["full", "Full buy"]];
-  return `<select data-k="round_type">${o.map(([v, l]) => `<option value="${v}" ${state.round_type === v ? "selected" : ""}>${l}</option>`).join("")}</select>`;
+  return `<select data-k="round_type" aria-label="Buy type">${o.map(([v, l]) => `<option value="${v}" ${state.round_type === v ? "selected" : ""}>${l}</option>`).join("")}</select>`;
 }
 function lastSelect() {
   if (DEMO) return "";
   const o = [["", "All maps"], ["10", "Last 10 maps"], ["5", "Last 5 maps"], ["3", "Last 3 maps"]];
-  return `<select data-k="last">${o.map(([v, l]) => `<option value="${v}" ${String(state.last || "") === v ? "selected" : ""}>${l}</option>`).join("")}</select>`;
+  return `<select data-k="last" aria-label="Recent maps">${o.map(([v, l]) => `<option value="${v}" ${String(state.last || "") === v ? "selected" : ""}>${l}</option>`).join("")}</select>`;
+}
+function keyboardButton(el, action) {
+  el.setAttribute("role", "button");
+  el.setAttribute("tabindex", "0");
+  el.onclick = action;
+  el.onkeydown = e => {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); el.dispatchEvent(new MouseEvent("click", { bubbles: true })); }
+  };
 }
 function bindControls(root) {
-  root.querySelectorAll(".seg span[data-k]").forEach(el => el.onclick = () => setState({ [el.dataset.k]: el.dataset.v, sel: 0 }));
+  root.querySelectorAll(".seg button[data-k]").forEach(el => el.onclick = () => setState({ [el.dataset.k]: el.dataset.v, sel: 0 }));
   root.querySelectorAll("select[data-k]").forEach(el => el.onchange = () => setState({ [el.dataset.k]: el.value, sel: 0 }));
 }
 function chip(n, of, cls = "") { return `<span class="chip ${n < 4 ? "low" : cls}">${n}/${of}</span>`; }
@@ -201,10 +210,10 @@ async function viewPrep(main) {
         : `<td class="n ev">0</td><td></td><td></td><td></td>`;
       const ucell = ours ? (u ? `<td class="n">${u.wins}–${u.maps - u.wins}</td><td class="n">${Math.round(100 * ur)}%</td><td class="n">${edge}</td>` : `<td class="n ev">–</td><td></td><td class="n">${edge}</td>`) : "";
       const thin = !t || t.maps < 4 ? '<span class="chip low">thin sample</span>' : '<span class="chip">enough data</span>';
-      return `<tr class="click ${map === state.map ? "hl" : ""}" data-map="${map}" style="cursor:pointer"><td>${cap(map)}</td>${tcell}${ucell}<td>${thin}</td></tr>`;
+      return `<tr class="click ${map === state.map ? "hl" : ""}" data-map="${map}" style="cursor:pointer"><td><button type="button" class="plain">${cap(map)}</button></td>${tcell}${ucell}<td>${thin}</td></tr>`;
     }).join("");
   const total = pool.maps.reduce((a, m) => a + m.maps, 0);
-  const vsSel = isUs() ? "" : `<select id="vs"><option value="">No comparison</option>${usList.map(t => `<option value="${t.id}" ${t.id === vs ? "selected" : ""}>Compare with ${esc(t.name)}</option>`).join("")}</select>`;
+  const vsSel = isUs() ? "" : `<select id="vs" aria-label="Comparison team"><option value="">No comparison</option>${usList.map(t => `<option value="${t.id}" ${t.id === vs ? "selected" : ""}>Compare with ${esc(t.name)}</option>`).join("")}</select>`;
   const head = `<tr><th>Map</th><th class="n">Maps</th><th class="n">W–L</th><th class="n">Defence rounds</th><th class="n">Attack rounds</th>
     ${ours ? `<th class="n">${esc(ours.team)} W–L</th><th class="n">${esc(ours.team)} rounds won</th><th class="n">Our edge</th>` : ""}<th>Data</th></tr>`;
   const top = pool.maps.slice(0, 3).map(m => `<div class="row click" data-map="${m.map}"><span class="nm">${cap(m.map)}</span><span class="chip ${isUs() ? "self" : "opp"}">${m.maps} maps · ${m.wins}–${m.maps - m.wins}</span></div>`).join("");
@@ -212,7 +221,10 @@ async function viewPrep(main) {
     <div class="work"><div class="pane" style="padding:0;align-self:start;overflow:auto"><table class="t">${head}${rows}</table></div>
     <div class="side"><div class="pane"><h4>Most played</h4>${top}</div>
     <div class="pane"><h4>How to read it</h4><div class="sub" style="font-size:13px;color:#C9D1D7">Pick a map to open its utility board. "Our edge" is our share of rounds won on the map minus theirs, in points; it is grey when either side has fewer than 3 maps there. Maps with fewer than 4 games are thin samples: read their patterns as hints, not habits.</div></div></div></div>`;
-  main.querySelectorAll("[data-map]").forEach(el => el.onclick = () => setState({ map: el.dataset.map, view: "util", sel: 0 }));
+  main.querySelectorAll("[data-map]").forEach(el => {
+    const open = () => setState({ map: el.dataset.map, view: "util", sel: 0 });
+    if (el.tagName === "TR") el.onclick = open; else keyboardButton(el, open);   // a table row stays a row: its map name is the button
+  });
   const vsel = main.querySelector("#vs");
   if (vsel) vsel.onchange = () => setState({ vs: vsel.value });
 }
@@ -233,8 +245,8 @@ async function viewUtil(main) {
   const list = s.setups;
   const sel = list[state.sel] || list[0];
   const sideLabel = state.side === "defender" ? "defence" : "attack";
-  const players = DEMO ? "" : `<select data-k="player"><option value="">All players</option>${flt.players.map(p => `<option value="${p.id}" ${p.id === state.player ? "selected" : ""}>${esc(p.name)} · ${p.agents.map(cap).join(", ")}</option>`).join("")}</select>`;
-  const rows = list.map((x, i) => `<div class="row click ${x === sel ? "sel" : ""}" data-i="${i}"><div><div class="nm">${i + 1} · ${esc(x.abilities.filter(a => a.rounds >= 0.3 * x.abilities[0].rounds).slice(0, 2).map(a => a.name).join(" + "))}</div><div class="sub">${esc(x.players.slice(0, 2).map(p => p.name).join(", "))} ${liftTag(x)}</div></div>${chip(x.rounds, s.rounds, isUs() ? "self" : "opp")}</div>`).join("");
+  const players = DEMO ? "" : `<select data-k="player" aria-label="Player"><option value="">All players</option>${flt.players.map(p => `<option value="${p.id}" ${p.id === state.player ? "selected" : ""}>${esc(p.name)} · ${p.agents.map(cap).join(", ")}</option>`).join("")}</select>`;
+  const rows = list.map((x, i) => `<div class="row click ${x === sel ? "sel" : ""}" data-i="${i}" aria-pressed="${x === sel}"><div><div class="nm">${i + 1} · ${esc(x.abilities.filter(a => a.rounds >= 0.3 * x.abilities[0].rounds).slice(0, 2).map(a => a.name).join(" + "))}</div><div class="sub">${esc(x.players.slice(0, 2).map(p => p.name).join(", "))} ${liftTag(x)}</div></div>${chip(x.rounds, s.rounds, isUs() ? "self" : "opp")}</div>`).join("");
   let detail = "";
   if (sel) {
     const refs = sel.refs.map(r => `<div class="row${!DEMO || r.watch ? " click" : ""}"${!DEMO || r.watch ? ` data-game="${r.game_id}" data-round="${r.round}" title="Watch this round"` : ""}><span>${r.watch ? '<b class="watch">Watch</b> ' : ""}${fmtDate(r.date)} · vs ${esc(r.opponent)} · map ${r.game} · R${r.round}</span><span class="ev">${r.t == null ? "buy" : (r.t < 0 ? "buy" : Math.round(r.t) + " s")} · ${r.won ? "won" : "lost"}</span></div>`).join("");
@@ -253,13 +265,13 @@ async function viewUtil(main) {
       ${seg("window", [["setup", "Buy phase + 0–15 s"], ["early", "15–40 s"], ["late", "40 s +"], ["postplant", "Post-plant"]], isUs() ? "self" : "")}
       ${seg("cats", [["placeable", "Placeables"], ["recon", "Recon"], ["smoke", "Smokes"], ["stall", "Stall"], ["flash", "Flashes"]], isUs() ? "self" : "")}
       ${buys ? roundSelect() : ""}${lastSelect()}${players}${DEMO ? "" : `<a class="btn" id="export-csv" href="/api/setups.csv?${esc(setupQuery)}">Export CSV</a>`}</div>
-    <div class="work"><div class="mapbox">${empty || mapSVG(o, setupLayer(o, list, col, list.indexOf(sel)))}
+    <div class="work"><div class="mapbox">${empty || mapSVG(o, setupLayer(o, list, col, list.indexOf(sel), 4, false, true), { label: `${cap(state.map)}, ${sideLabel} setups, ${list.length} spots`, interactive: true })}
       <div class="legend" style="position:absolute;left:16px;top:12px">ring = share of ${sideLabel} rounds · tick = aim · dashed = under 4 rounds</div></div>
     <div class="side"><div class="pane"><h4>Repeated setups · ${cap(state.map)} ${sideLabel}</h4>${rows || '<div class="sub">none</div>'}
       <div class="ev" style="margin-top:8px">${s.casts} casts in ${s.rounds} rounds · ${fmtDate(s.first)} – ${fmtDate(s.last)}</div></div>${detail}</div></div>`;
   bindControls(main);
-  main.querySelectorAll("[data-i]").forEach(el => el.onclick = () => setState({ sel: +el.dataset.i }));
-  main.querySelectorAll("[data-game]").forEach(el => el.onclick = () => openRound(el.dataset.game, +el.dataset.round));
+  main.querySelectorAll("[data-i]").forEach(el => keyboardButton(el, () => setState({ sel: +el.dataset.i })));
+  main.querySelectorAll("[data-game]").forEach(el => keyboardButton(el, () => openRound(el.dataset.game, +el.dataset.round)));
   const tip = $("#tip");
   main.querySelectorAll(".ring").forEach(el => {
     const x = list[+el.dataset.i];
@@ -278,7 +290,7 @@ async function viewOp(main) {
   const all = Object.values(op.holds).flatMap(w => w.holds);
   const max = Math.max(1, ...all.map(h => h.rounds));
   const mini = (k, label) => { const w = op.holds[k] || { rounds: 0, holds: [] };
-    return `<div class="mini"><div class="k">${label} · ${w.rounds} rounds</div>${mapSVG(o, heatLayer(o, w.holds, col, max))}</div>`; };
+    return `<div class="mini"><div class="k">${label} · ${w.rounds} rounds</div>${mapSVG(o, heatLayer(o, w.holds, col, max), { label: `${cap(state.map)}, ${sideLabel} Operator holds, ${label}, ${w.rounds} rounds` })}</div>`; };
   const bars = op.by_player.slice(0, 5).map(([n, c]) => `<div class="b"><span>${esc(n)}</span><span class="t"><i style="width:${pct(c, op.rounds_with)}%;background:${col}"></i></span><span class="ev"><b>${c}</b>/${op.rounds_with}</span></div>`).join("");
   const types = ["pistol", "eco", "half", "full"].filter(t => op.by_round_type[t]).map(t => { const v = op.by_round_type[t];
     return `<div class="row"><span class="sub">${cap(t)} rounds</span><span class="ev"><b>${v.with}</b>/${v.of} · ${pct(v.with, v.of)}%</span></div>`; }).join("");
@@ -287,7 +299,7 @@ async function viewOp(main) {
   main.innerHTML = `<div class="bar"><span class="title">Operator</span>${mapSelect(pool)}${seg("side", SIDES, isUs() ? "self" : "")}${roundSelect()}${lastSelect()}<span class="sp"></span>
       <span class="ev">${op.rounds} ${sideLabel} rounds</span></div>
     <div class="work"><div class="minis">${mini("0-20", "0–20 s")}${mini("20-40", "20–40 s")}${mini("40+", "40 s +")}
-      <div class="mini"><div class="k">Operator kills · ${op.kills ? op.kills.length : op.kill_count}</div>${mapSVG(o, op.kills ? killLayer(o, op.kills, col) : heatLayer(o, op.kill_spots, col, Math.max(4, ...op.kill_spots.map(k => k.rounds))))}</div></div>
+      <div class="mini"><div class="k">Operator kills · ${op.kills ? op.kills.length : op.kill_count}</div>${mapSVG(o, op.kills ? killLayer(o, op.kills, col) : heatLayer(o, op.kill_spots, col, Math.max(4, ...op.kill_spots.map(k => k.rounds))), { label: `${cap(state.map)}, ${sideLabel} Operator kills, ${op.kills ? op.kills.length : op.kill_count} kills` })}</div></div>
     <div class="side"><div class="pane"><h4>Who carries it</h4><div class="ev" style="margin-bottom:10px">Operator in <b>${op.rounds_with}</b> of <b>${op.rounds}</b> ${sideLabel} rounds · ${pct(op.rounds_with, op.rounds)}%</div><div class="bars">${bars || '<span class="sub">never bought</span>'}</div>
       <div class="ev" style="margin-top:10px">${op.switches} hand-over${op.switches === 1 ? "" : "s"} between rounds · ${op.mid_round_pickups} mid-round pick-up${op.mid_round_pickups === 1 ? "" : "s"}</div></div>
       <div class="pane"><h4>By round type</h4>${types}</div>
@@ -310,10 +322,10 @@ function sideBars(f, col) {
   const bar = (x, v, op, lab) => `<rect x="${x}" y="${96 - v * 80}" width="40" height="${v * 80}" fill="${col}" fill-opacity="${op}"/>
     <text x="${x + 20}" y="${90 - v * 80}" text-anchor="middle" ${MONO} font-size="12" fill="#E4E9ED">${Math.round(v * 100)}%</text>
     <text x="${x + 20}" y="111" text-anchor="middle" ${MONO} font-size="11" fill="#8B98A3">${lab}</text>`;
-  return `<svg viewBox="0 0 150 116"><line x1="10" y1="96" x2="140" y2="96" stroke="#33414C"/>${bar(24, r.def, 1, "DEF")}${bar(86, r.atk, 0.5, "ATK")}</svg>`;
+  return `<svg aria-hidden="true" viewBox="0 0 150 116"><line x1="10" y1="96" x2="140" y2="96" stroke="#33414C"/>${bar(24, r.def, 1, "DEF")}${bar(86, r.atk, 0.5, "ATK")}</svg>`;
 }
 function statBox(f, col) {
-  return `<svg viewBox="0 0 150 116"><text x="75" y="62" text-anchor="middle" ${MONO} font-size="30" font-weight="600" fill="${col}">${f.n}/${f.of}</text>
+  return `<svg aria-hidden="true" viewBox="0 0 150 116"><text x="75" y="62" text-anchor="middle" ${MONO} font-size="30" font-weight="600" fill="${col}">${f.n}/${f.of}</text>
     <text x="75" y="88" text-anchor="middle" ${MONO} font-size="12" fill="#8B98A3">rounds</text></svg>`;
 }
 
@@ -323,7 +335,7 @@ async function viewFind(main) {
   const [o, fd] = await Promise.all([api(`/api/outline/${state.map}`), api("/api/findings", { team: state.team, map: state.map })]);
   const col = accent(), self = isUs();
   const cards = fd.findings.map(f => {
-    const vis = f.points && f.points.length ? mapSVG(o, markerLayer(o, f.points, col, f.aim), { pad: 40 }) : f.kind === "side" ? sideBars(f, col) : statBox(f, col);
+    const vis = f.points && f.points.length ? mapSVG(o, markerLayer(o, f.points, col, f.aim), { pad: 40, label: `${cap(state.map)}, ${f.title}` }) : f.kind === "side" ? sideBars(f, col) : statBox(f, col);
     const label = self ? "An opponent would" : "Counter";
     const thin = f.of < 20 ? ` <span class="chip low">small sample</span>` : "";
     return `<div class="finding ${self ? "self" : ""}"><div><div class="s"><b>${esc(f.title)}</b></div>
@@ -333,7 +345,7 @@ async function viewFind(main) {
   }).join("");
   const sites = fd.sites.length ? `sites ${fd.sites.map(s => s.id).join(", ")} estimated from plant spots, lettered left to right` : "";
   main.innerHTML = `<div class="bar"><span class="title">${self ? "Self-scout findings" : "Findings"} · ${esc(pool.team)}</span>${mapSelect(pool)}<span class="sp"></span>
-      <span class="ev">${esc(sites)}</span><span class="btn" id="tocard">Print card</span></div>
+      <span class="ev">${esc(sites)}</span><button type="button" class="btn" id="tocard">Print card</button></div>
     <div style="display:flex;flex-direction:column;gap:12px;max-width:1100px">${cards || '<div class="empty">Not enough rounds on this map for findings.</div>'}</div>`;
   bindControls(main);
   main.querySelector("#tocard").onclick = () => setState({ view: "card" });
@@ -354,13 +366,13 @@ async function viewCard(main) {
   const h = (op.holds["0-20"] || { holds: [] }).holds;
   const list = fd.findings.slice(0, 6).map(f => `<li>${esc(f.title)} · <span class="ev"><b>${f.n}/${f.of}</b></span><div class="ev" style="font-size:12px">${esc(f.counter)}</div></li>`).join("");
   const top = (s) => s.setups.slice(0, 4).map((x, i) => `<li>${esc(x.abilities.slice(0, 2).map(a => a.name).join(" + "))} · <span class="ev"><b>${x.rounds}/${s.rounds}</b></span></li>`).join("");
-  main.innerHTML = `<div class="bar noprint"><span class="title">Print card</span>${mapSelect(pool)}<span class="sp"></span><span class="btn" id="doprint">Print</span></div>
+  main.innerHTML = `<div class="bar noprint"><span class="title">Print card</span>${mapSelect(pool)}<span class="sp"></span><button type="button" class="btn" id="doprint">Print</button></div>
     <div class="paper" id="card"><h5>${esc(pool.team)} · ${cap(state.map)} · scouting card</h5>
       <div class="pm">${m.maps} maps (${m.wins}–${m.maps - m.wins}) · ${sd.rounds} defence and ${sa.rounds} attack rounds · ${fmtDate(sd.first)} – ${fmtDate(sd.last)} · numbers are rounds seen / rounds played</div>
       <div class="cols">
-        <div class="pc"><div class="k">Defence setups</div>${mapSVG(o, setupLayer(o, sd.setups.slice(0, 4), ink, -1, 0, true), { paper: true })}<ol>${top(sd)}</ol></div>
-        <div class="pc"><div class="k">Attack setups</div>${mapSVG(o, setupLayer(o, sa.setups.slice(0, 4), ink, -1, 0, true), { paper: true })}<ol>${top(sa)}</ol></div>
-        <div class="pc"><div class="k">Operator on defence · first 20 s</div>${op.rounds_with >= 3 ? mapSVG(o, heatLayer(o, h, ink, Math.max(1, ...h.map(x => x.rounds))), { paper: true }) : mapSVG(o, "", { paper: true }) + '<div class="ev">Too few Operator rounds to map where it is held.</div>'}
+        <div class="pc"><div class="k">Defence setups</div>${mapSVG(o, setupLayer(o, sd.setups.slice(0, 4), ink, -1, 0, true), { paper: true, label: `${cap(state.map)}, defence setups, ${Math.min(4, sd.setups.length)} spots` })}<ol>${top(sd)}</ol></div>
+        <div class="pc"><div class="k">Attack setups</div>${mapSVG(o, setupLayer(o, sa.setups.slice(0, 4), ink, -1, 0, true), { paper: true, label: `${cap(state.map)}, attack setups, ${Math.min(4, sa.setups.length)} spots` })}<ol>${top(sa)}</ol></div>
+        <div class="pc"><div class="k">Operator on defence · first 20 s</div>${op.rounds_with >= 3 ? mapSVG(o, heatLayer(o, h, ink, Math.max(1, ...h.map(x => x.rounds))), { paper: true, label: `${cap(state.map)}, defence Operator holds, first 20 seconds` }) : mapSVG(o, "", { paper: true, label: `${cap(state.map)}, no Operator holds mapped` }) + '<div class="ev">Too few Operator rounds to map where it is held.</div>'}
           <div class="ev" style="margin-top:6px">Operator in <b>${op.rounds_with}/${op.rounds}</b> defence rounds${op.by_player.length ? " · " + esc(op.by_player.slice(0, 2).map(([n, c]) => `${n} ${c}`).join(", ")) : ""}</div></div>
       </div>
       <div class="pc" style="margin-top:18px"><div class="k">What to prepare</div><ol class="two">${list}</ol></div>
@@ -371,17 +383,25 @@ async function viewCard(main) {
 
 /* ---------------- round viewer ---------------- */
 let viewer = null;
+let viewerRequest = 0;
 function closeRound() {
+  viewerRequest++;
   if (!viewer) return;
   cancelAnimationFrame(viewer.raf);
   viewer.el.remove();
   document.removeEventListener("keydown", viewer.key);
+  document.removeEventListener("focusin", viewer.focus);
+  const opener = viewer.opener;
   viewer = null;
+  if (opener && opener.isConnected) opener.focus();
 }
 async function openRound(game, round) {
+  const opener = viewer ? viewer.opener : document.activeElement;
   closeRound();
+  const request = viewerRequest;
   const r = await api("/api/round", { game, round });
   const o = await api(`/api/outline/${r.game.map}`);
+  if (request !== viewerRequest) return;
   const F = o._f || (o._f = frameOf(o));
   const u = F.unit;
   const mine = r.teams.find(t => t.team_id === state.team) || r.teams[0];
@@ -410,14 +430,14 @@ async function openRound(game, round) {
   const roster = tm => r.players.filter(p => p.team_id === tm.team_id).map(p => `<div class="row"><span><b style="color:${colorOf(p.id)}">●</b> ${esc(p.name)}</span><span class="ev">${cap(p.agent || "")}${(tm.op_holders || []).includes(p.id) ? " · Operator" : ""}</span></div>`).join("");
   const el = document.createElement("div");
   el.className = "viewer";
-  el.innerHTML = `<div class="vbox">
-    <div class="bar"><span class="title">${esc(mine.team)} vs ${esc(other.team || "")} · ${cap(r.game.map)} · round ${r.round}</span>
-      <span class="ev">${fmtDate(r.game.started_at)} · map ${r.game.game_number} · ${esc(mine.team)} ${mine.side === "defender" ? "defending" : "attacking"} · ${mine.won ? "won" : "lost"}</span><span class="sp"></span><span class="btn" id="vclose">Close</span></div>
-    <div class="vbody"><div class="mapbox" id="vmap">${mapSVG(o, '<g id="dyn"></g>')}</div>
+  el.innerHTML = `<div class="vbox" role="dialog" aria-modal="true" aria-labelledby="vtitle">
+    <div class="bar"><span class="title" id="vtitle">${esc(mine.team)} vs ${esc(other.team || "")} · ${cap(r.game.map)} · round ${r.round}</span>
+      <span class="ev">${fmtDate(r.game.started_at)} · map ${r.game.game_number} · ${esc(mine.team)} ${mine.side === "defender" ? "defending" : "attacking"} · ${mine.won ? "won" : "lost"}</span><span class="sp"></span><button type="button" class="btn" id="vclose">Close</button></div>
+    <div class="vbody"><div class="mapbox" id="vmap">${mapSVG(o, '<g id="dyn"></g>', { label: `${cap(r.game.map)}, round ${r.round} replay` })}</div>
       <div class="side"><div class="pane"><h4>${esc(mine.team)}</h4>${roster(mine)}</div><div class="pane"><h4>${esc(other.team || "")}</h4>${roster(other)}</div>
       <div class="pane"><h4>Events</h4><div class="refs" id="vev">${events.map((e, i) => `<div class="row click" data-t="${e.t}"><span>${e.html}</span><span class="ev">${fmt(e.t)}</span></div>`).join("")}</div></div></div></div>
-    <div class="vctl"><span class="btn" id="vplay">Pause</span><input type="range" id="vslider" min="${t0}" max="${t1}" step="0.1" value="${t0}"><span class="ev" id="vtime"></span>
-      <div class="seg" id="vspeed"><span data-s="1">1×</span><span data-s="2" class="on">2×</span><span data-s="4">4×</span></div><span class="ev">←/→ 1 s · Shift+←/→ event</span></div></div>`;
+    <div class="vctl"><button type="button" class="btn" id="vplay">Pause</button><input type="range" id="vslider" aria-label="Round time" min="${t0}" max="${t1}" step="0.1" value="${t0}"><span class="ev" id="vtime"></span>
+      <div class="seg" id="vspeed" role="group" aria-label="Playback speed"><button type="button" data-s="1" aria-pressed="false">1×</button><button type="button" data-s="2" class="on" aria-pressed="true">2×</button><button type="button" data-s="4" aria-pressed="false">4×</button></div><span class="ev">←/→ 1 s · Shift+←/→ event</span></div></div>`;
   document.body.appendChild(el);
   const dyn = el.querySelector("#dyn"), slider = el.querySelector("#vslider"), tlab = el.querySelector("#vtime");
   const state2 = { t: t0, playing: true, speed: 2, last: performance.now() };
@@ -460,8 +480,14 @@ async function openRound(game, round) {
     viewer.raf = requestAnimationFrame(loop);
   }
   const key = e => {
-    if (e.key === "Escape") closeRound();
-    if (e.key === " ") { e.preventDefault(); el.querySelector("#vplay").click(); }
+    if (e.key === "Escape") { e.preventDefault(); closeRound(); return; }
+    if (e.key === "Tab") {
+      const focusable = [...el.querySelectorAll('button:not([disabled]), input:not([disabled]), [role="button"][tabindex="0"]')];
+      const first = focusable[0], last = focusable[focusable.length - 1];
+      if (e.shiftKey && (document.activeElement === first || !el.contains(document.activeElement))) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && (document.activeElement === last || !el.contains(document.activeElement))) { e.preventDefault(); first.focus(); }
+    }
+    if (e.key === " " && !e.target.closest?.('button, input, select, textarea, a[href], [role="button"]')) { e.preventDefault(); el.querySelector("#vplay").click(); }
     if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
       e.preventDefault();
       const dir = e.key === "ArrowLeft" ? -1 : 1;
@@ -471,8 +497,10 @@ async function openRound(game, round) {
       state2.playing = false; el.querySelector("#vplay").textContent = "Play"; draw(state2.t);
     }
   };
-  viewer = { el, raf: 0, key };
+  const focus = e => { if (!el.contains(e.target)) el.querySelector("#vclose").focus(); };
+  viewer = { el, raf: 0, key, focus, opener };
   document.addEventListener("keydown", key);
+  document.addEventListener("focusin", focus);
   el.querySelector("#vclose").onclick = closeRound;
   el.onclick = e => { if (e.target === el) closeRound(); };
   el.querySelector("#vplay").onclick = () => {
@@ -481,23 +509,37 @@ async function openRound(game, round) {
     el.querySelector("#vplay").textContent = state2.playing ? "Pause" : "Play";
   };
   slider.oninput = () => { state2.t = +slider.value; state2.playing = false; el.querySelector("#vplay").textContent = "Play"; draw(state2.t); };
-  el.querySelectorAll("#vspeed span").forEach(sp => sp.onclick = () => {
+  el.querySelectorAll("#vspeed button").forEach(sp => sp.onclick = () => {
     state2.speed = +sp.dataset.s;
-    el.querySelectorAll("#vspeed span").forEach(x => x.classList.toggle("on", x === sp));
+    el.querySelectorAll("#vspeed button").forEach(x => { x.classList.toggle("on", x === sp); x.setAttribute("aria-pressed", x === sp); });
   });
-  el.querySelectorAll("#vev [data-t]").forEach(row => row.onclick = () => {
+  el.querySelectorAll("#vev [data-t]").forEach(row => keyboardButton(row, () => {
     state2.t = Math.max(t0, +row.dataset.t - 2); state2.playing = true; el.querySelector("#vplay").textContent = "Pause";
-  });
+    draw(state2.t);
+  }));
   draw(t0);
   viewer.raf = requestAnimationFrame(loop);
+  el.querySelector("#vclose").focus();
 }
 
 const VIEWS = { prep: viewPrep, util: viewUtil, op: viewOp, find: viewFind, card: viewCard };
 let seq = 0;
+function focusKey(el) {
+  if (!el) return "";
+  if (el.dataset.k) return `${el.tagName}:${el.dataset.k}:${el.dataset.v || ""}`;
+  if (el.dataset.i != null) return `${el.classList.contains("ring") ? "ring" : "row"}:${el.dataset.i}`;
+  if (el.dataset.map) return `${el.tagName}:${el.dataset.map}`;
+  return el.id ? `id:${el.id}` : "other";
+}
 async function render() {
-  document.querySelectorAll(".nav a").forEach(a => a.classList.toggle("on", a.dataset.view === state.view));
+  document.querySelectorAll(".nav [data-view]").forEach(a => {
+    a.classList.toggle("on", a.dataset.view === state.view);
+    if (a.dataset.view === state.view) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+  });
   document.body.classList.toggle("self", isUs());
   const main = $("#main");
+  const focused = main.contains(document.activeElement) ? document.activeElement : null;
+  const focusId = focusKey(focused);
   const my = ++seq;
   main.classList.add("loading");
   if (!main.firstElementChild) main.innerHTML = '<div class="empty">Loading…</div>';
@@ -506,13 +548,16 @@ async function render() {
     tmp.className = "main-inner";
     await (VIEWS[state.view] || viewPrep)(tmp);
     if (my !== seq) return;
+    const restoreFocus = focused && document.activeElement === focused && focusId;
     main.replaceChildren(...tmp.childNodes);
     main.style.display = "flex";
     main.style.flexDirection = "column";
     main.style.gap = "14px";
-    bindControls(main);
-    main.querySelectorAll("[data-map]").forEach(el => el.onclick = () => setState({ map: el.dataset.map, view: "util", sel: 0 }));
-    main.querySelectorAll(".row.click[data-i], .ring[data-i]").forEach(el => el.onclick = () => setState({ sel: +el.dataset.i }));
+    if (restoreFocus) {
+      const target = [...main.querySelectorAll("[data-k], [data-i], [data-map], [id]")].find(el => focusKey(el) === focusId)
+        || main.querySelector('select, button, a[href], [role="button"][tabindex="0"]');
+      target?.focus();
+    }
   } catch (e) {
     main.innerHTML = `<div class="empty">Could not load: ${esc(e)}</div>`;
   } finally {
@@ -528,7 +573,7 @@ async function init() {
   if (!state.team) state.team = (rest.find(t => t.name === "Sentinels") || rest[0] || {}).id || "";
   $("#team").value = state.team;
   $("#team").onchange = e => setState({ team: e.target.value, map: "", player: "", sel: 0 });
-  document.querySelectorAll(".nav a").forEach(a => a.onclick = () => setState({ view: a.dataset.view, sel: 0 }));
+  document.querySelectorAll(".nav [data-view]").forEach(a => a.onclick = () => setState({ view: a.dataset.view, sel: 0 }));
   window.addEventListener("hashchange", () => {
     Object.assign(state, Object.fromEntries(new URLSearchParams(location.hash.slice(1))));
     state.sel = +state.sel || 0;

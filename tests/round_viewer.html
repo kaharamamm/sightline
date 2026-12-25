@@ -8,6 +8,7 @@
 </head>
 <body>
 <div id="result">Running…</div>
+<button id="opener">Open round</button>
 <script type="module">
 const result = document.querySelector("#result");
 try {
@@ -26,6 +27,7 @@ try {
   window.cancelAnimationFrame = () => {};
   const app = source.replace(/^init\(\)\.catch\(.*$/m, "window.openTestRound = openRound;");
   await import(URL.createObjectURL(new Blob([app], { type: "text/javascript" })));
+  document.querySelector("#opener").focus();
   await window.openTestRound("test", 1);
 
   const slider = document.querySelector("#vslider"), play = document.querySelector("#vplay");
@@ -41,8 +43,35 @@ try {
     check(time.textContent === label, `time: expected ${label}, got ${time.textContent}`);
     check(play.textContent === "Play", "step did not pause playback");
   };
+  const dialog = document.querySelector('[role="dialog"][aria-modal="true"]');
+  check(dialog && dialog.contains(document.activeElement), "viewer did not move focus into a dialog");
+  check(dialog.querySelector('svg[role="img"][aria-label]'), "viewer map has no accessible name");
+  const close = document.querySelector("#vclose");
+  close.focus();
+  check(key("Tab", true, close).defaultPrevented && dialog.contains(document.activeElement) && document.activeElement !== close,
+    "Shift+Tab did not wrap inside the dialog");
+  const last = document.activeElement;
+  check(key("Tab", false, last).defaultPrevented && document.activeElement === close, "Tab did not wrap inside the dialog");
+  document.querySelector("#opener").focus();
+  check(dialog.contains(document.activeElement), "focus escaped the dialog");
+  const speed = document.querySelector('#vspeed [data-s="1"]');
+  speed.focus();
+  const speedSpace = key(" ", false, speed);
+  if (!speedSpace.defaultPrevented && speed.tagName === "BUTTON") speed.click();
+  check(play.textContent === "Pause", "Space on speed also toggled playback");
+  check(speed.getAttribute("aria-pressed") === "true", "speed was not selected with Space");
+  play.focus();
+  const playSpace = key(" ", false, play);
+  if (!playSpace.defaultPrevented) play.click();
+  check(play.textContent === "Play", "Space on play did not toggle exactly once");
+  play.click();
+  const eventRow = document.querySelector('#vev [data-t="-25"]');
+  eventRow.focus();
+  check(key("Enter", false, eventRow).defaultPrevented && +slider.value === -20 && play.textContent === "Pause",
+    "event row was not activated by Enter");
+  check(key(" ", false, eventRow).defaultPrevented && play.textContent === "Pause", "Space on an event also toggled playback");
   let before = map.innerHTML;
-  check(key("ArrowRight").defaultPrevented, "right arrow default was not prevented");
+  check(key("ArrowRight", false, eventRow).defaultPrevented, "right arrow default was not prevented");
   at(-19, "buy 19 s left");
   check(map.innerHTML !== before, "map was not redrawn");
   slider.focus();
@@ -60,6 +89,7 @@ try {
   check(key(" ").defaultPrevented && play.textContent === "Pause", "Space did not resume");
   key(" "); at(5, "5 s");
   key("Escape"); check(!document.querySelector(".viewer"), "Escape did not close the viewer");
+  check(document.activeElement.id === "opener", "closing did not restore focus to the opener");
   const casts = round.casts;
   round.casts = [];
   await window.openTestRound("test", 1);

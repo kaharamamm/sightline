@@ -11,7 +11,9 @@ hackathon, Category 1 (submissions close 12-01-2027 22:00 Istanbul time). What i
   on made-up data. The CSV is aggregate-only and unavailable in the demo.
 - Online demo: https://sightline-scout.pages.dev/ (Cloudflare Pages, 18 teams, no round replays because it is
   not settled that the data licence allows them on a public page). It must stay online until judging ends, 04-02-2027.
-- Next: accessibility pass, `AI_SHOWCASE.md`, demo video.
+- The board works with the keyboard and names its maps and controls for screen readers. The online demo does not have
+  this yet: publishing needs the owner's yes.
+- Next: `AI_SHOWCASE.md`, demo video.
 
 ## Rules
 
@@ -44,7 +46,7 @@ uv run sightline serve --index ../sightline-index
 uv run pytest -q
 ```
 
-Browser tests (round viewer keys, CSV export; made-up data): `node tests/run_browser_tests.cjs` with Chrome
+Browser tests (keyboard navigation, round viewer, CSV export; made-up data): `node tests/run_browser_tests.cjs` with Chrome
 installed, or serve the repository root and open the `tests/*.html` pages.
 
 Update the demo: `sightline export --rounds 0 --out ../sightline-demo-online --team ...`, look at it locally, then
