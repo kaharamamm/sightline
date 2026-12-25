@@ -1,8 +1,9 @@
 """Operator (and Odin) profile of a team on one map and side.
 
 * how often the team carries one out of the buy phase, by round type;
-* who carries it, and how often it changes hands between rounds or mid-round;
-* where the holder stands at 0-20 s, 20-40 s and 40 s+, with each hold's
+* who carries it, how often the holder changes from one Operator round to the next, and
+  how often someone gets one mid-round;
+* where the holder stands, alive and before a plant, at 0-20 s, 20-40 s and 40 s+, with each hold's
   share of rounds and how far forward it is (0 = own spawn, 1 = enemy spawn);
 * where Operator kills are taken from.
 """
@@ -82,7 +83,7 @@ def operator(store: Store, team_id: str, map_name: str, side: str = "defender", 
         by_type[t][1] += 1
         by_type[t][0] += bool(r["holders"])
 
-    # hand-overs between consecutive rounds of the same map
+    # changes of holder from one round with an Operator to the next, on the same map
     switches = 0
     prev = None
     for r in rounds:
@@ -124,7 +125,10 @@ def operator(store: Store, team_id: str, map_name: str, side: str = "defender", 
         pos = store.con.execute("""
             SELECT p.game_id, p.round, p.t, p.x, p.y FROM positions p
             JOIN op_keys k ON k.game_id = p.game_id AND k.round = p.round AND k.player_id = p.player_id
-            WHERE p.phase = 1 ORDER BY p.game_id, p.round, p.t, p.player_id, p.x, p.y""").fetchall()
+            LEFT JOIN (SELECT game_id, round, victim, min(t) AS t FROM kills GROUP BY ALL) d
+              ON d.game_id = p.game_id AND d.round = p.round AND d.victim = p.player_id
+            WHERE p.phase = 1 AND (d.t IS NULL OR p.t < d.t)  -- the feed keeps dead players where they fell
+            ORDER BY p.game_id, p.round, p.t, p.player_id, p.x, p.y""").fetchall()
         for label, lo, hi in WINDOWS:
             sel = [(x, y, g, rd) for g, rd, t, x, y in pos if lo <= t < hi]
             if not sel:

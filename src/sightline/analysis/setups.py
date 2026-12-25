@@ -141,23 +141,22 @@ def setups(store: Store, team_id: str, map_name: str, side: str = "defender", wi
             "median_t": float(np.median(ts)) if ts else None,
             "round_win_rate": sum(won.values()) / len(won),
             "points": pts[:: max(1, len(pts) // 80)].round(0).tolist(),
-            "refs": list(refs.values())[:60],
+            "refs": list(refs.values()),
         })
     res.sort(key=lambda s: -s["rounds"])
     # a spot seen in fewer than 3 rounds is noise, not a setup
     res = [s for s in res if s["rounds"] >= 3][:limit]
 
     if baseline and res:
-        bcond, bparams = Store.round_filter("r", round_type, patch)
+        bcond, bparams = Store.round_filter("r", round_type, patch, opponent=opponent)
         lb = side_rounds(store, map_name, side, "r.team_id <> ?", bcond, [team_id, *bparams])
         bsql, bab = _casts_sql(store, cats, window, "r.team_id <> ?", bcond)
         brows = store.con.execute(
             f"SELECT x, y, game_id, round, team_id FROM ({bsql})", [map_name, side, *bab, team_id, *bparams]).fetchall()
-        if brows and lb["n"]:
-            bxy = np.array([[r[0], r[1]] for r in brows], float)
-            tree = cKDTree(bxy)
+        if lb["n"]:         # without other teams' rounds there is no baseline; with rounds but no casts it is 0
+            tree = cKDTree(np.array([[r[0], r[1]] for r in brows], float)) if brows else None
             for s in res:
-                idx = tree.query_ball_point([s["x"], s["y"]], RADIUS)
+                idx = tree.query_ball_point([s["x"], s["y"]], RADIUS) if tree else []
                 keys = {(brows[i][2], brows[i][3], brows[i][4]) for i in idx}
                 s["league_share"] = len(keys) / lb["n"]
                 s["league_rounds"] = lb["n"]

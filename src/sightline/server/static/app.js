@@ -298,10 +298,10 @@ async function viewOp(main) {
   const early = (op.holds["0-20"] || { holds: [] }).holds.slice(0, 4).map((h, i) => `<div class="row"><span class="nm">Hold ${i + 1} <span class="sub">· ${fw(h.forward)}</span></span>${chip(h.rounds, op.rounds_with, isUs() ? "self" : "opp")}</div>`).join("");
   main.innerHTML = `<div class="bar"><span class="title">Operator</span>${mapSelect(pool)}${seg("side", SIDES, isUs() ? "self" : "")}${roundSelect()}${lastSelect()}<span class="sp"></span>
       <span class="ev">${op.rounds} ${sideLabel} rounds</span></div>
-    <div class="work"><div class="minis">${mini("0-20", "0–20 s")}${mini("20-40", "20–40 s")}${mini("40+", "40 s +")}
+    <div class="work"><div class="minis">${mini("0-20", "0–20 s")}${mini("20-40", "20–40 s")}${mini("40+", "40 s +, pre-plant")}
       <div class="mini"><div class="k">Operator kills · ${op.kills ? op.kills.length : op.kill_count}</div>${mapSVG(o, op.kills ? killLayer(o, op.kills, col) : heatLayer(o, op.kill_spots, col, Math.max(4, ...op.kill_spots.map(k => k.rounds))), { label: `${cap(state.map)}, ${sideLabel} Operator kills, ${op.kills ? op.kills.length : op.kill_count} kills` })}</div></div>
     <div class="side"><div class="pane"><h4>Who carries it</h4><div class="ev" style="margin-bottom:10px">Operator in <b>${op.rounds_with}</b> of <b>${op.rounds}</b> ${sideLabel} rounds · ${pct(op.rounds_with, op.rounds)}%</div><div class="bars">${bars || '<span class="sub">never bought</span>'}</div>
-      <div class="ev" style="margin-top:10px">${op.switches} hand-over${op.switches === 1 ? "" : "s"} between rounds · ${op.mid_round_pickups} mid-round pick-up${op.mid_round_pickups === 1 ? "" : "s"}</div></div>
+      <div class="ev" style="margin-top:10px">${op.switches} change${op.switches === 1 ? "" : "s"} of holder between rounds · ${op.mid_round_pickups} mid-round pick-up${op.mid_round_pickups === 1 ? "" : "s"}</div></div>
       <div class="pane"><h4>By round type</h4>${types}</div>
       <div class="pane"><h4>Early holds · first 20 s</h4>${early || '<span class="sub">no data</span>'}<div class="ev" style="margin-top:8px">forward / mid / back = how far toward the enemy spawn</div></div></div></div>`;
   bindControls(main);

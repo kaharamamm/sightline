@@ -40,9 +40,12 @@ positions and round references; the static demo has no CSV endpoint.
 - Holders: players with an Operator in their inventory when the buy phase ends.
 - Mid-round pick-ups: players holding one at round end (or killing with one) without having
   bought it.
-- Holds: the holder's positions in 0–20 s, 20–40 s and 40 s+, clustered with a 4.5 m radius;
+- Changes of holder: rounds in which the Operator is with someone else than in the last round that had one.
+- Holds: the positions of the players who left the buy phase with it, while alive and before a plant, in
+  0–20 s, 20–40 s and 40 s+. The feed does not report a dropped Operator, so a hand-over during the round is
+  not seen here. Positions are clustered with a 4.5 m radius;
   "forward / mid / back" is the hold's projection on the line from own spawn (0) to enemy spawn (1).
-  Spawns are the mean player position in the first second of the live phase.
+  Spawns are the mean player position in the first 1.5 seconds of the live phase.
 
 ## Recent form and comparison
 - "Last N maps" keeps only the team's N most recent games on the map; the league baseline always
@@ -53,12 +56,13 @@ positions and round references; the static demo has no CSV endpoint.
 ## Round viewer
 Every setup lists the rounds behind it; clicking one replays the round on the map from the index
 (positions interpolated between samples, casts shown for 4 s with their aim, kills, plant), so a
-coach can check a number against the rounds it came from.
+coach can check a number against the rounds it came from. The online demo lists only the latest eight and has no replays.
 
 ## Findings
 Generated per team and map from the analyses above, each with its sample and a plain counter idea:
 side strength (gap of 8+ points, with the map's average), repeated setups (at least 6 rounds and
-either 10+ points above the league or 60%+ of rounds; at most two per side), Operator habits
+either 10+ points above the league or 60%+ of rounds; at most two per side; the count is the whole
+team's at that spot, the most frequent player gets their own count), Operator habits
 (35%+ of rounds, or under 10% on defence), plant site lean (sites estimated by clustering every
 plant on the map, lettered left to right on the board) and tempo (30%+ of plants in the first 30 s), and low-buy rounds won. Nothing is
 stated from fewer than 12 rounds.

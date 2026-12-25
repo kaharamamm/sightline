@@ -105,7 +105,7 @@ def findings(store: Store, team_id: str, map_name: str) -> dict:
                 "title": f"Stronger on {'defence' if strong == 'defender' else 'attack'}",
                 "text": f"They win {_pct(sd[strong]['won'], sd[strong]['n'])}% of {'defence' if strong == 'defender' else 'attack'} rounds "
                         f"but {_pct(sd[weak]['won'], sd[weak]['n'])}% on {'defence' if weak == 'defender' else 'attack'}"
-                        + (f" (all teams on this map: {_pct(lw['won'], lw['n'])}% on {'defence' if strong == 'defender' else 'attack'})." if lw else "."),
+                        + (f" (all teams on this map: {_pct(lw['won'], lw['n'])}% of {lw['n']:,} {'defence' if strong == 'defender' else 'attack'} rounds)." if lw else "."),
                 "n": sd[strong]["won"], "of": sd[strong]["n"], "rates": {"def": dr, "atk": ar},
                 "counter": f"Bank rounds on your {'attack' if strong == 'defender' else 'defence'} half and pick the starting side that faces their weaker half second, when you can choose.",
             })
@@ -120,18 +120,20 @@ def findings(store: Store, team_id: str, map_name: str) -> dict:
             if s["rounds"] < MIN_ROUNDS:
                 continue
             for st in s["setups"][:2]:
-                lift = st["share"] - st.get("league_share", 0)
+                lift = st["share"] - st["league_share"] if "league_share" in st else 0.0
                 if st["rounds"] < 6 or not (lift >= 0.10 or st["share"] >= 0.60):
                     continue
                 names = " + ".join(a["name"] for a in st["abilities"][:2]
                                    if a["rounds"] >= 0.3 * st["abilities"][0]["rounds"])
-                who = st["players"][0]["name"] if st["players"] else "?"
                 where = _where(sites, spawn_pts, st["x"], st["y"])
-                text = (f"{who} uses {names} from the same spot {where} in {st['rounds']} of {s['rounds']} "
-                        f"{side_word} rounds, {_when(st['median_t'])}.")
+                # the count is the whole team's at this spot, so the player gets their own number
+                who = st["players"][0]
+                text = (f"They use {CAT_WORD[cats[0]]} from the same spot {where} in {st['rounds']} of {s['rounds']} "
+                        f"{side_word} rounds, {_when(st['median_t'])}: most often {who['name']}, "
+                        f"{who['rounds']} round{'s' if who['rounds'] != 1 else ''}.")
                 if "league_share" in st:
-                    text += (f" Other teams use {CAT_WORD[cats[0]]} from there in "
-                             f"{_pct(st['league_share'], 1)}% of their {side_word} rounds.")
+                    text += (f" Other teams do so in {_pct(st['league_share'], 1)}% of their "
+                             f"{st['league_rounds']:,} {side_word} rounds.")
                 cand.append({
                     # placeable sentinel utility is what coaches (and the brief) look at first
                     "kind": "setup", "side": side,
@@ -185,7 +187,7 @@ def findings(store: Store, team_id: str, map_name: str) -> dict:
         SELECT pl.x, pl.y, pl.t FROM plants pl JOIN players p ON p.game_id = pl.game_id AND p.player_id = pl.player
         JOIN games g ON g.game_id = pl.game_id WHERE p.team_id = ? AND g.map = ?""", [team_id, map_name])
     att = sd.get("attacker", {}).get("n", 0)
-    if sites and len(plants) >= 8:
+    if sites and len(plants) >= MIN_ROUNDS:
         cnt = {}
         for p in plants:
             k = _nearest(sites, p["x"], p["y"])
@@ -194,11 +196,12 @@ def findings(store: Store, team_id: str, map_name: str) -> dict:
         lp = store.q("SELECT pl.x, pl.y FROM plants pl JOIN games g USING (game_id) WHERE g.map = ?", [map_name])
         lc = sum(1 for p in lp if _nearest(sites, p["x"], p["y"]) == best) / max(1, len(lp))
         share = cnt[best] / len(plants)
-        if share >= 1 / len(sites) + 0.12:
+        alone = sum(v == cnt[best] for v in cnt.values()) == 1
+        if alone and share >= 1 / len(sites) + 0.12:
             out.append({
                 "kind": "plants", "strength": share - 1 / len(sites),
                 "title": f"Attack leans to site {best}",
-                "text": f"{cnt[best]} of their {len(plants)} plants are on site {best} ({_pct(share, 1)}%; all teams: {_pct(lc, 1)}%). "
+                "text": f"{cnt[best]} of their {len(plants)} plants are on site {best} ({_pct(share, 1)}%; all teams: {_pct(lc, 1)}% of {len(lp):,}). "
                         f"They plant in {len(plants)} of {att} attack rounds.",
                 "n": cnt[best], "of": len(plants),
                 "counter": f"Shade your defence toward site {best} and keep a fast rotate path from the other site.",
@@ -218,7 +221,7 @@ def findings(store: Store, team_id: str, map_name: str) -> dict:
     eco = store.q("""
         SELECT count(*) AS n, sum(r.won::INT) AS won FROM rounds r JOIN games g USING (game_id)
         WHERE r.team_id = ? AND g.map = ? AND r.round NOT IN (1, 13) AND r.loadout < 9000""", [team_id, map_name])[0]
-    if eco["n"] >= 8 and eco["won"] / eco["n"] >= 0.3:
+    if eco["n"] >= MIN_ROUNDS and eco["won"] / eco["n"] >= 0.3:
         out.append({
             "kind": "eco", "strength": eco["won"] / eco["n"],
             "title": "Dangerous on low buys",

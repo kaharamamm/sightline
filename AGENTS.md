@@ -14,8 +14,12 @@ hackathon, Category 1 (submissions close 12-01-2027 22:00 Istanbul time). What i
 - The board works with the keyboard, names its maps and controls for screen readers, and works in small windows (map and
   list side by side down to 861 px, one scrolling column below that, phones included). The online demo has the screens
   of commit c484682 (published 25-12-2026).
+- The numbers were corrected on 25-12-2026: restarted, void and replayed rounds are left out when the index is built, and
+  Operator holds stop at the holder's death. An index built before commit 443f1a6 must be rebuilt (`sightline doctor` says
+  so). The online demo still shows the older numbers until the owner agrees to publish.
 - `AI_SHOWCASE.md` (the bonus prize entry) is a draft: only things that really happened go in it.
-- Next: one review in JetBrains Air, finish `AI_SHOWCASE.md`, demo video.
+- Next: publish the corrected demo, the missing filters (agent, composition, patch, single ability), finish
+  `AI_SHOWCASE.md`, demo video.
 
 ## Rules
 
@@ -38,6 +42,7 @@ hackathon, Category 1 (submissions close 12-01-2027 22:00 Istanbul time). What i
 | `src/sightline/analysis/` | setups, Operator, findings, map outlines, DuckDB store |
 | `src/sightline/server/` | JSON API (`app.py`), shared look-ups (`queries.py`), the board (`static/`) |
 | `src/sightline/export.py` | the static demo |
+| `docs/JUNIE_REVIEW.md` | Junie's review of the analysis code; what came of it is in `AI_SHOWCASE.md` |
 | `tests/synthetic.py` | a small made-up index with known answers |
 
 ## Run, check, finish

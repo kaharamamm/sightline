@@ -6,6 +6,8 @@ import math
 from concurrent.futures import ThreadPoolExecutor
 from functools import wraps
 
+import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 from fastapi.testclient import TestClient
 
@@ -74,6 +76,54 @@ def test_findings(store):
     plants = next(x for x in f["findings"] if x["kind"] == "plants")
     assert (plants["n"], plants["of"]) == (18, 27)
     assert all(x["of"] >= 12 for x in f["findings"])
+
+
+def change(index, table, where, edit):
+    """Rewrite one table of a made-up index: ``edit`` gets the rows that match and returns the new ones."""
+    for path in (index / table).glob("*.parquet"):
+        with path.open("rb") as f:
+            t = pq.ParquetFile(f).read()
+        rows = t.to_pylist()
+        hit = [r for r in rows if where(r)]
+        pq.write_table(pa.Table.from_pylist([r for r in rows if not where(r)] + edit(hit), schema=t.schema), path)
+
+
+def test_a_dead_holder_holds_nothing(tmp_path):
+    """The feed keeps reporting a dead player where they fell; that is not an Operator hold."""
+    idx = make_index(tmp_path / "index")
+    change(idx, "kills", lambda r: r["game_id"] == "g1" and r["round"] == 2,
+           lambda rows: [dict(r, killer="T2-p1", victim="T1-p2", weapon="vandal", t=15.0) for r in rows])
+    holds = operator(Store(idx), T1, "testmap", "defender")["holds"]
+    assert holds["0-20"]["rounds"] == 18 and holds["20-40"]["rounds"] == 17
+
+
+def test_setup_finding_gives_the_player_their_own_count(tmp_path):
+    """Two players share a spot: the count is the team's, not the first player's."""
+    idx = make_index(tmp_path / "index")
+    change(idx, "casts", lambda r: r["player"] == "T1-p1" and r["round"] % 3 == 0,
+           lambda rows: [dict(r, player="T1-p5") for r in rows])
+    f = next(x for x in findings(Store(idx), T1, "testmap")["findings"] if x["kind"] == "setup")
+    mine = setups(Store(idx), T1, "testmap", "defender")["setups"][0]["players"][0]
+    assert (f["n"], f["of"]) == (30, 36) and mine["rounds"] < 30
+    assert f"most often {mine['name']}, {mine['rounds']} rounds" in f["text"] and "in 30 of 36" in f["text"]
+
+
+def test_no_baseline_is_not_a_baseline_of_zero(tmp_path):
+    idx = make_index(tmp_path / "index")
+    change(idx, "casts", lambda r: not r["player"].startswith("T1"), lambda rows: [])
+    s = setups(Store(idx), T1, "testmap", "defender")["setups"][0]
+    assert s["league_share"] == 0 and s["league_rounds"] > 0        # others played here and never did it
+    change(idx, "rounds", lambda r: r["team_id"] != T1, lambda rows: [])
+    change(idx, "casts", lambda r: r["round"] % 2 == 0, lambda rows: [])
+    s = setups(Store(idx), T1, "testmap", "defender")["setups"][0]
+    assert "league_share" not in s and s["share"] < 0.6
+    assert not [x for x in findings(Store(idx), T1, "testmap")["findings"] if x["kind"] == "setup"]
+
+
+def test_nothing_is_stated_from_fewer_than_twelve_plants(tmp_path):
+    idx = make_index(tmp_path / "index")
+    change(idx, "plants", lambda r: r["player"].startswith("T1"), lambda rows: rows[:5])     # 5 in each of 2 series
+    assert not {"plants", "tempo"} & {x["kind"] for x in findings(Store(idx), T1, "testmap")["findings"]}
 
 
 def test_compacted_index_gives_same_answers(tmp_path):

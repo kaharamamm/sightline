@@ -68,7 +68,7 @@ class Store:
             cond.append(f"""{alias}.game_id IN (
                 SELECT game_id FROM games WHERE map = ? AND (team1_id = ? OR team2_id = ?)
                   AND game_id IN (SELECT DISTINCT game_id FROM rounds)
-                ORDER BY started_at DESC LIMIT ?)""")
+                ORDER BY started_at DESC, game_id LIMIT ?)""")
             params += [map_name, team_id, team_id, int(last)]
         if round_type in ROUND_TYPES:
             cond.append(ROUND_TYPES[round_type].replace("r.", f"{alias}."))
