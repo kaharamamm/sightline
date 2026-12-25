@@ -21,8 +21,8 @@ hackathon, Category 1 (submissions close 12-01-2027 22:00 Istanbul time). What i
   (Utility) and Odin (Operator). The demo has an answer for each filter alone (opening window only on Utility); a full
   export takes about half an hour.
 - `AI_SHOWCASE.md` (the bonus prize entry) is a draft: only things that really happened go in it.
-- The demo video (about two minutes, English narration) is made outside this repository; its first version waits for the
-  owner's verdict.
+- The demo video (2:11, English narration) is made outside this repository; the owner approved its voice and pictures on
+  25-12-2026. It is not on YouTube yet.
 - Next: finish `AI_SHOWCASE.md`, make the repository public (owner's yes), video on YouTube (the owner uploads), Devpost
   entry (the owner submits).
 
