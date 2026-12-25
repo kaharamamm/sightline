@@ -1,0 +1,87 @@
+<!doctype html>
+<!-- Serve the repository root and open /tests/utility_export.html in a browser. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Utility CSV export test</title>
+<link rel="stylesheet" href="../src/sightline/server/static/styles.css">
+</head>
+<body>
+<div class="screen"><div class="app">
+  <nav class="nav"><div class="brand"><i></i>SIGHTLINE</div><div id="result">Running…</div></nav>
+  <main class="main" id="main"></main>
+</div></div>
+<div class="tip" id="tip"></div>
+<script type="module">
+const result = document.querySelector("#result");
+try {
+  const source = await (await fetch("../src/sightline/server/static/app.js")).text();
+  const pool = { team: "T1", maps: [{ map: "testmap", maps: 3 }] };
+  const filters = { players: [{ id: "p1&x", name: "Player", agents: ["cypher"] }] };
+  const outline = { paths: ["M0 0 L1000 0 L1000 1000 L0 1000 Z"], frame: { x0: 0, y1: 1000, s: 1 } };
+  const spot = { x: 500, y: 500, aim: 0, rounds: 30, share: 30 / 36, abilities: [{ name: "Trapwire", rounds: 30 }],
+    players: [{ name: "Player (Cypher)", rounds: 30 }], buy_phase: 30, casts: 30, league_share: 0, league_rounds: 36,
+    round_win_rate: 0.5, refs: [] };
+  const setups = { setups: [spot], rounds: 36, maps: 3, casts: 30, first: "2025-01-01", last: "2025-01-03" };
+  let latestQuery = "";
+  window.fetch = async url => {
+    url = String(url);
+    let data;
+    if (url.includes("/api/pool") || url.endsWith("/pool.json")) data = pool;
+    else if (url.includes("/api/outline") || url.endsWith("/maps/testmap.json")) data = outline;
+    else if (url.includes("/api/setups?")) { latestQuery = url.split("?")[1]; data = setups; }
+    else if (url.includes("/api/filters")) data = filters;
+    else if (url.endsWith("/defender-setup.json")) data = { "placeable|full": setups };
+    else if (url.endsWith("/board.json")) data = { filters };
+    else throw new Error(`Unexpected request: ${url}`);
+    return { ok: true, json: async () => data };
+  };
+  const app = source.replace(/^init\(\)\.catch\(.*$/m, "window.utilityTest = { state, render };");
+  async function loadApp(demo) {
+    const meta = document.querySelector('meta[name="sightline-data"]');
+    if (meta) meta.remove();
+    if (demo) document.head.insertAdjacentHTML("beforeend", '<meta name="sightline-data" content="/demo">');
+    await import(URL.createObjectURL(new Blob([app], { type: "text/javascript" })));
+    Object.assign(window.utilityTest.state, { view: "util", team: "1", map: "testmap", side: "defender",
+      window: "setup", cats: "placeable", round_type: "full", player: "p1&x", last: "3" });
+    await window.utilityTest.render();
+    return window.utilityTest;
+  }
+  const check = (condition, message) => { if (!condition) throw new Error(message); };
+  function checkLink() {
+    const link = document.querySelector("#export-csv");
+    check(link && link.textContent === "Export CSV", "missing export control");
+    const href = link.getAttribute("href");
+    check(href === `/api/setups.csv?${latestQuery}`, `export filters differ: ${href} vs ${latestQuery}`);
+    return new URLSearchParams(href.split("?")[1]);
+  }
+  async function waitFor(predicate) {
+    for (let i = 0; i < 50 && !predicate(); i++) await new Promise(resolve => setTimeout(resolve, 10));
+    check(predicate(), "control did not update export");
+  }
+  const live = await loadApp(false);
+  let params = checkLink();
+  check(params.get("player") === "p1&x" && params.get("last") === "3" && params.get("round_type") === "full",
+    "initial filters are missing");
+  document.querySelector('[data-k="side"][data-v="attacker"]').click();
+  await waitFor(() => new URLSearchParams(document.querySelector("#export-csv").search).get("side") === "attacker");
+  params = checkLink();
+  check(params.get("side") === "attacker", "side filter not exported");
+  const last = document.querySelector('select[data-k="last"]');
+  last.value = "5"; last.dispatchEvent(new Event("change"));
+  await waitFor(() => new URLSearchParams(document.querySelector("#export-csv").search).get("last") === "5");
+  check(checkLink().get("last") === "5", "recent-form filter not exported");
+  await loadApp(true);
+  check(document.querySelector(".title")?.textContent === "Utility", "demo Utility did not render");
+  check(!document.querySelector("#export-csv"), "demo exposes export");
+  await live.render();
+  checkLink();
+  result.textContent = "PASS";
+  document.documentElement.dataset.result = "pass";
+} catch (error) {
+  result.textContent = `FAIL: ${error.message}`;
+  document.documentElement.dataset.result = "fail";
+}
+</script>
+</body>
+</html>

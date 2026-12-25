@@ -20,7 +20,7 @@ body{margin:0;background:#0A0E11;color:var(--text);font:15px/1.5 var(--sans)}
 .chip.low{border-style:dashed;color:var(--muted)}
 .ev{font:12px var(--mono);color:var(--muted)}
 .ev b{color:var(--text);font-weight:500}
-.btn{font:13px var(--sans);padding:7px 12px;border-radius:3px;border:1px solid var(--line-2);background:var(--panel-2);color:var(--text)}
+.btn{font:13px var(--sans);padding:7px 12px;border-radius:3px;border:1px solid var(--line-2);background:var(--panel-2);color:var(--text);text-decoration:none}
 .btn.on{border-color:var(--opp);color:#F6C68E;background:var(--opp-soft)}
 .seg{display:inline-flex;border:1px solid var(--line-2);border-radius:3px;overflow:hidden}
 .seg span{font:12px var(--sans);padding:6px 10px;color:var(--muted);border-right:1px solid var(--line-2)}

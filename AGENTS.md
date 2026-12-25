@@ -6,11 +6,11 @@ hackathon, Category 1 (submissions close 12-01-2027 22:00 Istanbul time). What i
 
 ## State (25-12-2026)
 
-- Working: ingest, the five screens, the round viewer with keyboard control, the static demo export; synthetic GRID parser tests.
+- Working: ingest, the five screens, the round viewer with keyboard control, local Utility setup CSV export,
+  the static demo export; synthetic GRID parser tests. The CSV is aggregate-only and unavailable in the demo.
 - Online demo: https://sightline-scout.pages.dev/ (Cloudflare Pages, 18 teams, no round replays because it is
   not settled that the data licence allows them on a public page). It must stay online until judging ends, 04-02-2027.
-- Next: CSV export,
-  `doctor` command, accessibility pass, `AI_SHOWCASE.md`, demo video.
+- Next: `doctor` command, accessibility pass, `AI_SHOWCASE.md`, demo video.
 
 ## Rules
 
@@ -43,8 +43,8 @@ uv run sightline serve --index ../sightline-index
 uv run pytest -q
 ```
 
-For the synthetic browser keyboard test, run `node tests/run_round_viewer.cjs` with Chrome installed,
-or serve the repository root and open `tests/round_viewer.html` in a browser.
+Browser tests (round viewer keys, CSV export; made-up data): `node tests/run_browser_tests.cjs` with Chrome
+installed, or serve the repository root and open the `tests/*.html` pages.
 
 Update the demo: `sightline export --rounds 0 --out ../sightline-demo-online --team ...`, look at it locally, then
 `npx wrangler@4.60.0 pages deploy ../sightline-demo-online --project-name sightline-scout --branch main`

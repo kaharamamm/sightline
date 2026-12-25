@@ -1,10 +1,13 @@
 """Local web server: JSON API over the index plus the static board."""
 from __future__ import annotations
 
+import csv
+import io
+import re
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from ..analysis.findings import _sites, findings
@@ -14,6 +17,31 @@ from ..analysis.store import Store
 from . import queries
 
 STATIC = Path(__file__).parent / "static"
+
+
+def setups_csv(result: dict) -> str:
+    """Serialize only setup aggregates; shares are fractions and times are seconds."""
+    def safe_text(text: str) -> str:
+        if text.lstrip().startswith(("=", "+", "-", "@")) or re.match(r"^\s*[\t\r\n]", text):
+            return "'" + text
+        return text
+
+    def names(items):
+        return "; ".join(f"{safe_text(item['name'])} ({item['rounds']})" for item in items)
+
+    out = io.StringIO(newline="")
+    writer = csv.writer(out)
+    writer.writerow(["spot", "abilities", "players", "rounds", "total_rounds", "share", "league_share",
+                     "median_time_seconds"])
+    for i, spot in enumerate(result["setups"], 1):
+        writer.writerow([i, names(spot["abilities"]), names(spot["players"]), spot["rounds"], result["rounds"],
+                         *(None if v is None else round(v, 4)
+                           for v in (spot["share"], spot.get("league_share"), spot.get("median_t")))])
+    return out.getvalue()
+
+
+def _filename_part(text: str) -> str:
+    return re.sub(r"[^A-Za-z0-9_-]+", "-", text).strip("-_")[:60] or "unknown"
 
 
 def create_app(index: Path) -> FastAPI:
@@ -77,6 +105,17 @@ def create_app(index: Path) -> FastAPI:
                           last or None))
         res["team"] = team_name(team)
         return res
+
+    @app.get("/api/setups.csv")
+    def api_setups_csv(team: str, map: str, side: str = "defender", window: str = "setup",
+                       cats: str = "placeable", round_type: str | None = None, patch: str | None = None,
+                       agent: str | None = None, player: str | None = None, baseline: bool = True,
+                       last: int | None = None):
+        res = api_setups(team, map, side, window, cats, round_type, patch, agent, player, baseline, last)
+        filename = "sightline-" + "-".join(_filename_part(x) for x in (res["team"], map, side)) + ".csv"
+        # the byte order mark tells Excel the file is UTF-8 (player and team names have accents)
+        return Response("\ufeff" + setups_csv(res), media_type="text/csv",
+                        headers={"Content-Disposition": f'attachment; filename="{filename}"'})
 
     @app.get("/api/operator")
     def api_operator(team: str, map: str, side: str = "defender", weapon: str = "operator",

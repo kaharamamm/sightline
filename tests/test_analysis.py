@@ -1,7 +1,10 @@
 """Analysis and API on the synthetic index (tests/synthetic.py), whose answers are known."""
+import csv
+import io
 import json
 import math
 from concurrent.futures import ThreadPoolExecutor
+from functools import wraps
 
 import pytest
 from fastapi.testclient import TestClient
@@ -13,6 +16,7 @@ from sightline.analysis.outlines import build_outlines
 from sightline.analysis.setups import setups
 from sightline.analysis.store import Store
 from sightline.ingest.build import compact
+from sightline.server import app as server_app
 from sightline.server.app import create_app
 
 from synthetic import make_index
@@ -109,6 +113,96 @@ def test_api(index):
     assert len(r["tracks"]) == 10 and r["casts"] and r["kills"]
     assert c.get("/api/findings", params={"team": T1, "map": "testmap"}).status_code == 200
     assert c.get("/api/round", params={"game": "nope", "round": 1}).status_code == 404
+
+
+def csv_text(response):
+    """The body of a CSV download, checked to start with the mark Excel needs for UTF-8."""
+    assert response.content.startswith(b"\xef\xbb\xbf")
+    return response.content.decode("utf-8-sig")
+
+
+def test_setups_csv_rows_are_aggregates_and_escape_text(store):
+    result = setups(store, T1, "testmap", "defender")
+    spot = result["setups"][0]
+    spot["abilities"] = [{"name": '=HYPERLINK("https://example.test", "x")', "rounds": 30},
+                         {"name": "Safe, name", "rounds": 3}]
+    spot["players"] = [{"name": " \t+formula\nline", "rounds": 30}]
+    rows = list(csv.DictReader(io.StringIO(server_app.setups_csv(result))))
+    assert len(rows) == 1
+    assert list(rows[0]) == ["spot", "abilities", "players", "rounds", "total_rounds", "share",
+                             "league_share", "median_time_seconds"]
+    row = rows[0]
+    assert row["spot"] == "1" and row["rounds"] == "30" and row["total_rounds"] == "36"
+    assert float(row["share"]) == round(spot["share"], 4) and float(row["league_share"]) == 0
+    assert float(row["median_time_seconds"]) == -5
+    assert row["abilities"] == "'=HYPERLINK(\"https://example.test\", \"x\") (30); Safe, name (3)"
+    assert row["players"] == "' \t+formula\nline (30)"
+    assert all(key not in row for key in ("x", "y", "points", "refs", "game_id"))
+
+
+def test_setups_csv_one_row_per_spot_in_order(store):
+    result = setups(store, T1, "testmap", "defender")
+    spot = result["setups"][0]
+    result["setups"].append({**spot, "rounds": 3, "share": 3 / result["rounds"]})
+    rows = list(csv.DictReader(io.StringIO(server_app.setups_csv(result))))
+    assert [(row["spot"], row["rounds"], row["total_rounds"]) for row in rows] == [("1", "30", "36"),
+                                                                                     ("2", "3", "36")]
+
+
+@pytest.mark.parametrize("text", ["=1+1", "+cmd", "-cmd", "@cmd", "\tcmd", "\rcmd", "\ncmd", "  =cmd"])
+def test_setups_csv_protects_formula_prefixes(text):
+    result = {"rounds": 3, "setups": [{"abilities": [{"name": text, "rounds": 3}],
+                                       "players": [{"name": text, "rounds": 3}], "rounds": 3,
+                                       "share": 1, "median_t": None}]}
+    row = next(csv.DictReader(io.StringIO(server_app.setups_csv(result))))
+    assert row["abilities"].startswith("'" + text)
+    assert row["players"].startswith("'" + text)
+    assert row["league_share"] == row["median_time_seconds"] == ""
+
+
+def test_setups_csv_api_filters_and_shared_cache(index, monkeypatch):
+    calls = []
+    original = server_app.setups
+
+    @wraps(original)
+    def counted(*args):
+        calls.append(args)
+        return original(*args)
+
+    monkeypatch.setattr(server_app, "setups", counted)
+    c = TestClient(create_app(index))
+    params = {"team": T1, "map": "testmap", "side": "defender", "window": "setup", "cats": "placeable",
+              "round_type": "full", "patch": "1.0", "agent": "cypher", "player": "T1-p1",
+              "baseline": "false", "last": 1}
+    response = c.get("/api/setups.csv", params=params)
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/csv")
+    assert response.headers["content-disposition"] == 'attachment; filename="sightline-T1-testmap-defender.csv"'
+    data = c.get("/api/setups", params=params).json()
+    rows = list(csv.DictReader(io.StringIO(csv_text(response))))
+    assert len(calls) == 1
+    assert rows == list(csv.DictReader(io.StringIO(server_app.setups_csv(data))))
+    assert rows[0]["rounds"] == "9" and rows[0]["total_rounds"] == "11"
+    assert rows[0]["league_share"] == ""
+
+    empty_params = {**params, "window": "late"}
+    assert not c.get("/api/setups", params=empty_params).json()["setups"]
+    empty = c.get("/api/setups.csv", params=empty_params)
+    assert len(calls) == 2 and list(csv.DictReader(io.StringIO(csv_text(empty)))) == []
+    assert csv_text(empty).startswith("spot,abilities,players,rounds,total_rounds,share,league_share,median_time_seconds")
+    assert c.get("/api/setups.csv", params={"team": "missing", "map": "testmap"}).status_code == 404
+
+
+def test_setups_csv_default_baseline_and_safe_filename(index, monkeypatch):
+    c = TestClient(create_app(index))
+    default = c.get("/api/setups.csv", params={"team": T1, "map": "testmap"})
+    row = next(csv.DictReader(io.StringIO(csv_text(default))))
+    assert row["abilities"] == "Trapwire (30)" and row["players"] == "T1-p1 (Cypher) (30)"
+    assert row["rounds"] == "30" and row["total_rounds"] == "36" and float(row["league_share"]) == 0
+    monkeypatch.setattr(server_app.queries, "team_name", lambda *_: 'T1"\r\nX-Test: bad/../')
+    response = c.get("/api/setups.csv", params={"team": T1, "map": "testmap", "side": "defender"})
+    assert response.status_code == 200
+    assert response.headers["content-disposition"] == 'attachment; filename="sightline-T1-X-Test-bad-testmap-defender.csv"'
 
 
 def test_export_demo_has_results_but_no_event_data(index, tmp_path, monkeypatch):

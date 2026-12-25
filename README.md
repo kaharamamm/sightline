@@ -9,7 +9,8 @@ with the sample behind every number:
 - **Utility:** repeated utility setups (placeables first, then recon, smokes, stall, flashes):
   where, by whom, aimed which way, in how many of the team's rounds, and how that compares with
   every other team at the same spot. Filter by side, time, buy type, player and recent form; click
-  any round behind a number to replay it on the map, with keyboard controls.
+  any round behind a number to replay it on the map, with keyboard controls. Export the filtered
+  setup aggregates as CSV on the local board.
 - **Operator:** how often the team has one, who carries it, by buy type, where it is held at
   0–20 s, 20–40 s and 40 s+, mid-round pick-ups and kill spots.
 - **Findings:** the strongest tendencies as plain sentences, each with its evidence and a counter.
@@ -51,7 +52,7 @@ uv run sightline export --index ../sightline-index --out ../sightline-demo --tea
 carries results, not event data: setups, Operator holds and kill spots are centres with counts, and
 only a few named rounds (`--rounds`, 6 by default, 0 for none) can be replayed, at one position per
 second. The demo leaves out the player and recent-form filters, and offers buy types for the opening
-window only.
+window only. CSV export needs the local server and is not available in the static demo.
 
 ## How it works
 

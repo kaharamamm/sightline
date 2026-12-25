@@ -28,6 +28,11 @@ buy phase ended (negative during the buy phase). `phase` is buy (0), live (1) or
 Positions are where the caster stood, not where the utility landed: the data has no landing
 spots. The aim tick shows the direction.
 
+The local Utility CSV follows the current filters and spot order. It contains aggregate ability and
+player names with their round counts, spot and total round counts, shares as fractions (0–1), and
+median time in seconds on the round clock. Missing league shares or times are blank. It excludes
+positions and round references; the static demo has no CSV endpoint.
+
 ## Operator
 - Holders: players with an Operator in their inventory when the buy phase ends.
 - Mid-round pick-ups: players holding one at round end (or killing with one) without having

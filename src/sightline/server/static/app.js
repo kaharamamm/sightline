@@ -222,9 +222,11 @@ async function viewUtil(main) {
   if (!state.map && pool.maps.length) state.map = pool.maps[0].map;
   const buys = !DEMO || state.window === "setup";   // the demo has round types for the opening window only
   if (!buys) state.round_type = "";
+  const setupParams = { team: state.team, map: state.map, side: state.side, window: state.window, cats: state.cats, round_type: state.round_type, player: state.player, last: state.last };
+  const setupQuery = new URLSearchParams(Object.entries(setupParams).filter(([, v]) => v !== "" && v != null));
   const [o, s, flt] = await Promise.all([
     api(`/api/outline/${state.map}`),
-    api("/api/setups", { team: state.team, map: state.map, side: state.side, window: state.window, cats: state.cats, round_type: state.round_type, player: state.player, last: state.last }),
+    api("/api/setups", setupParams),
     api("/api/filters", { team: state.team, map: state.map }),
   ]);
   const col = accent();
@@ -250,7 +252,7 @@ async function viewUtil(main) {
   main.innerHTML = `<div class="bar"><span class="title">Utility</span>${mapSelect(pool)}${seg("side", SIDES, isUs() ? "self" : "")}
       ${seg("window", [["setup", "Buy phase + 0–15 s"], ["early", "15–40 s"], ["late", "40 s +"], ["postplant", "Post-plant"]], isUs() ? "self" : "")}
       ${seg("cats", [["placeable", "Placeables"], ["recon", "Recon"], ["smoke", "Smokes"], ["stall", "Stall"], ["flash", "Flashes"]], isUs() ? "self" : "")}
-      ${buys ? roundSelect() : ""}${lastSelect()}${players}</div>
+      ${buys ? roundSelect() : ""}${lastSelect()}${players}${DEMO ? "" : `<a class="btn" id="export-csv" href="/api/setups.csv?${esc(setupQuery)}">Export CSV</a>`}</div>
     <div class="work"><div class="mapbox">${empty || mapSVG(o, setupLayer(o, list, col, list.indexOf(sel)))}
       <div class="legend" style="position:absolute;left:16px;top:12px">ring = share of ${sideLabel} rounds · tick = aim · dashed = under 4 rounds</div></div>
     <div class="side"><div class="pane"><h4>Repeated setups · ${cap(state.map)} ${sideLabel}</h4>${rows || '<div class="sub">none</div>'}
