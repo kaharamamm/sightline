@@ -5,12 +5,12 @@ what each tool did, what went wrong, and what had to be changed before the work 
 
 ## The short version
 
-- **Six building tasks went to Junie.** All six are in the product. Junie wrote each one, then its diff was reviewed,
+- **Seven building tasks went to Junie.** All seven are in the product. Junie wrote each one, then its diff was reviewed,
   tested against real matches and corrected before it was committed.
-- **Two went in unchanged, four needed changes in review.** One of the four was sent back for a second round.
+- **Two went in unchanged, five needed changes in review.** One of the five was sent back for a second round.
 - **Then the roles were swapped:** in a seventh task Junie reviewed the analysis code it had not written. It needed about
   four minutes, made 16 points, and 11 of them led to a change.
-- **The five building tasks run from the command line took Junie about 31 minutes in total**, and the test suite grew
+- **The first five building tasks run from the command line took Junie about 31 minutes in total**, and the test suite grew
   from 18 to 53 tests in that time.
 - **The most useful habit:** a different agent reviewed the work than the one that wrote it, and a person decided what
   was built and what was published.
@@ -24,10 +24,10 @@ another coding agent before Junie joined. Junie's part starts with task 1 below.
 |---|---|
 | **PyCharm 2026.3** | The project's home: its run configurations build the index, start the board and run the tests ([.idea/runConfigurations](.idea/runConfigurations)) |
 | **JetBrains Air** (Agent Sessions in PyCharm) | Where task 1 ran, with Junie reading the project, editing it and running the tests |
-| **Junie** (in Air, then its command line) | Wrote the six pieces of work below, and reviewed the analysis code |
+| **Junie** (in Air, then its command line) | Wrote seven of the pieces of work below, and reviewed the analysis code |
 | **Guidelines** ([.junie/guidelines.md](.junie/guidelines.md)) | The rules every task started from: what the data licence forbids, the clock and units in the code, the look of the screens |
 
-## The seven tasks
+## The eight tasks
 
 | # | What Junie did | What review changed |
 |---|---|---|
@@ -38,6 +38,7 @@ another coding agent before Junie joined. Junie's part starts with task 1 below.
 | 5 | `sightline doctor`, which checks the data and says how to fix it | Sent back with six points, then one sentence reworded |
 | 6 | Keyboard and screen reader support on every screen | Map letters toned down, the loading effect put back, table rows kept as table rows |
 | 7 | [Reviewed the analysis code](docs/JUNIE_REVIEW.md) for anything that would show a coach a wrong number | Every point checked against the real data: 11 led to a change, 5 cannot happen in it |
+| 8 | The filters by agent, player, composition, patch and single ability, in the analysis and the API, while the screens for them were built in parallel | An agent and a player chosen together now mean "this player on this agent"; before, a teammate on that agent was enough for a map to count. Junie's own full test run found a bug in the export code written alongside |
 
 ## Four things worth telling
 
@@ -129,3 +130,4 @@ licensed files, apart from one check that skips itself when they are not there.
 | 5 | `660e909` | [doctor.py](src/sightline/doctor.py), [test_doctor.py](tests/test_doctor.py) |
 | 6 | `8d98818` | [app.js](src/sightline/server/static/app.js) |
 | 7 | `443f1a6` and the commit after it | [grid.py](src/sightline/ingest/grid.py), [operator.py](src/sightline/analysis/operator.py), [findings.py](src/sightline/analysis/findings.py) |
+| 8 | `f9fb9e3` | [store.py](src/sightline/analysis/store.py), [setups.py](src/sightline/analysis/setups.py), [queries.py](src/sightline/server/queries.py) |

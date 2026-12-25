@@ -16,10 +16,13 @@ hackathon, Category 1 (submissions close 12-01-2027 22:00 Istanbul time). What i
   of commit c484682 (published 25-12-2026).
 - The numbers were corrected on 25-12-2026: restarted, void and replayed rounds are left out when the index is built, and
   Operator holds stop at the holder's death. An index built before commit 443f1a6 must be rebuilt (`sightline doctor` says
-  so). The online demo still shows the older numbers until the owner agrees to publish.
+  so).
+- Utility and Operator have filters by buy type, agent, player, composition, patch and recent maps, plus single ability
+  (Utility) and Odin (Operator). The demo has an answer for each filter alone (opening window only on Utility); a full
+  export takes about half an hour.
 - `AI_SHOWCASE.md` (the bonus prize entry) is a draft: only things that really happened go in it.
-- Next: publish the corrected demo, the missing filters (agent, composition, patch, single ability), finish
-  `AI_SHOWCASE.md`, demo video.
+- Next: some map letters sit under markers, finish `AI_SHOWCASE.md`, make the repository public (owner's yes), demo
+  video, Devpost entry (the owner submits).
 
 ## Rules
 
