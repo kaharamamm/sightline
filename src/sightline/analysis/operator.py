@@ -17,6 +17,7 @@ from .store import Store
 
 WINDOWS = [("0-20", 0, 20), ("20-40", 20, 40), ("40+", 40, 1e9)]
 HOLD_RADIUS = 450.0
+OFF_MAP_X = -45_000.0   # cm: the game parks players near x = -50,000 for moments, far outside every map
 
 
 def spawns(store: Store, map_name: str) -> dict:
@@ -127,8 +128,8 @@ def operator(store: Store, team_id: str, map_name: str, side: str = "defender", 
             JOIN op_keys k ON k.game_id = p.game_id AND k.round = p.round AND k.player_id = p.player_id
             LEFT JOIN (SELECT game_id, round, victim, min(t) AS t FROM kills GROUP BY ALL) d
               ON d.game_id = p.game_id AND d.round = p.round AND d.victim = p.player_id
-            WHERE p.phase = 1 AND (d.t IS NULL OR p.t < d.t)  -- the feed keeps dead players where they fell
-            ORDER BY p.game_id, p.round, p.t, p.player_id, p.x, p.y""").fetchall()
+            WHERE p.phase = 1 AND p.x > ? AND (d.t IS NULL OR p.t < d.t)  -- the feed keeps dead players where they fell
+            ORDER BY p.game_id, p.round, p.t, p.player_id, p.x, p.y""", [OFF_MAP_X]).fetchall()
         for label, lo, hi in WINDOWS:
             sel = [(x, y, g, rd) for g, rd, t, x, y in pos if lo <= t < hi]
             if not sel:

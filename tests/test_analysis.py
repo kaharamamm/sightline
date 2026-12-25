@@ -6,6 +6,7 @@ import math
 from concurrent.futures import ThreadPoolExecutor
 from functools import wraps
 
+import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
@@ -14,7 +15,7 @@ from fastapi.testclient import TestClient
 from sightline import export
 from sightline.analysis.findings import findings
 from sightline.analysis.operator import operator
-from sightline.analysis.outlines import build_outlines
+from sightline.analysis.outlines import build_outlines, floor_mask
 from sightline.analysis.setups import setups
 from sightline.analysis.store import Store
 from sightline.ingest.build import compact
@@ -133,6 +134,15 @@ def test_compacted_index_gives_same_answers(tmp_path):
     assert (idx / "all" / "positions.parquet").exists()
     after = setups(Store(idx), T1, "testmap", "defender", baseline=False)["setups"][0]["rounds"]
     assert before == after == 30
+
+
+def test_floor_far_outside_the_map_is_left_out():
+    H = np.zeros((600, 200), np.float32)
+    H[10:110, 10:110] = 50          # the map
+    H[130:145, 20:40] = 50          # a separate area next to it stays
+    H[550:565, 20:40] = 50          # where the game parks players, 176 m away
+    mask = floor_mask(H)
+    assert mask[60, 60] and mask[137, 30] and not mask[500:].any()
 
 
 def test_outline_turned_attackers_down(index):

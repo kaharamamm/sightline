@@ -20,6 +20,7 @@ from scipy import ndimage
 
 CELL = 40.0       # cm
 SCALE = 0.1       # svg units per cm
+FAR = 10_000.0    # cm: floor further than this from the main area is not part of the map
 
 
 def _grid(con, index: Path, map_name: str):
@@ -56,7 +57,11 @@ def floor_mask(H: np.ndarray) -> np.ndarray:
     lab, n = ndimage.label(mask)
     if n:
         sizes = ndimage.sum(mask, lab, range(1, n + 1))
-        mask = np.isin(lab, [i + 1 for i, s in enumerate(sizes) if s >= 60])
+        # the game parks players far outside the map for moments; that spot is not floor
+        spans = ndimage.find_objects(lab)
+        main = spans[int(np.argmax(sizes))]
+        gap = [max(max(a.start - b.stop, b.start - a.stop) for a, b in zip(sp, main)) for sp in spans]
+        mask = np.isin(lab, [i + 1 for i, s in enumerate(sizes) if s >= 60 and gap[i] * CELL <= FAR])
     holes, nh = ndimage.label(~mask)
     if nh:
         hs = ndimage.sum(~mask, holes, range(1, nh + 1))
