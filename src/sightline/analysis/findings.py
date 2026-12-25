@@ -16,12 +16,15 @@ from .store import Store
 
 MIN_ROUNDS = 12
 
-COUNTER_BY_CATEGORY = {
-    "placeable": "Plan to clear it: spend recon or damage utility on that spot before the execute, or hit the other site while it is set.",
-    "recon": "Expect to be seen early there: hold off-angles or delay the take until the recon is used.",
-    "smoke": "Expect the cross to be cut there: prepare a pre-aim or a flank that ignores the smoke.",
-    "stall": "Expect a delay on that path: wait it out or swing a second entry.",
-    "flash": "Expect a flash on that entry: turn away on the cue, then trade the swing.",
+# What to do about a repeated setup. On their defence we attack, on their attack we defend, so the advice differs.
+# The data has the caster's spot, not where a smoke lands: the smoke advice must not claim to know the path.
+COUNTER_SETUP = {
+    ("placeable", "defender"): "Clear it before you commit: bring recon or damage utility for that spot, or attack where it does not reach.",
+    ("placeable", "attacker"): "It covers their back: expect a flank or push through there to be spotted. Break it first, or use the flank only to make them turn.",
+    ("recon", "defender"): "Expect to be scanned there: delay the approach, or make them use the recon before you move in.",
+    ("recon", "attacker"): "Expect a scan before they come: hold off-angles and change position after it.",
+    ("smoke", "defender"): "Expect that smoke early: watch one of these rounds for the path it closes, then wait it out or enter another way.",
+    ("smoke", "attacker"): "Expect that smoke when they move: watch one of these rounds for the angle it closes, and have a second angle ready.",
 }
 
 
@@ -107,7 +110,9 @@ def findings(store: Store, team_id: str, map_name: str) -> dict:
                         f"but {_pct(sd[weak]['won'], sd[weak]['n'])}% on {'defence' if weak == 'defender' else 'attack'}"
                         + (f" (all teams on this map: {_pct(lw['won'], lw['n'])}% of {lw['n']:,} {'defence' if strong == 'defender' else 'attack'} rounds)." if lw else "."),
                 "n": sd[strong]["won"], "of": sd[strong]["n"], "rates": {"def": dr, "atk": ar},
-                "counter": f"Bank rounds on your {'attack' if strong == 'defender' else 'defence'} half and pick the starting side that faces their weaker half second, when you can choose.",
+                # their weak side is met on our opposite half: weak on defence means our attack rounds are the chance
+                "counter": f"Build your lead on your {'defence' if weak == 'attacker' else 'attack'} half, when they {'attack' if weak == 'attacker' else 'defend'}; "
+                           "expect the other half to be the harder one.",
             })
 
     # ---- 2. repeated utility setups (both sides), with the league baseline
@@ -140,7 +145,7 @@ def findings(store: Store, team_id: str, map_name: str) -> dict:
                     "strength": 0.5 * st["share"] + max(0.0, lift) + (0.2 if cats[0] == "placeable" else 0.0),
                     "title": f"{names} {where} on {side_word}",
                     "text": text, "n": st["rounds"], "of": s["rounds"], "lift": lift,
-                    "counter": COUNTER_BY_CATEGORY[cats[0]],
+                    "counter": COUNTER_SETUP[cats[0], side],
                     "points": [[st["x"], st["y"]]], "aim": st["aim"], "side_view": side, "cats": cats[0],
                 })
         cand.sort(key=lambda f: -f["strength"])
@@ -169,8 +174,9 @@ def findings(store: Store, team_id: str, map_name: str) -> dict:
                 "kind": "operator", "side": side, "strength": share,
                 "title": f"Operator team on {'defence' if side == 'defender' else 'attack'}",
                 "text": text, "n": op["rounds_with"], "of": op["rounds"],
-                "counter": "Smoke or flash the early Operator angle before crossing; a fast trade on the first pick beats waiting." if fw and fw >= 0.45
-                else "Avoid long wide crosses; take close-range contact and use util to force the Operator to reposition.",
+                "counter": "Do not peek long angles alone: hold close ones, and smoke the Operator's line before you rotate." if side == "attacker"
+                else "Smoke or flash the forward angle before you cross it, and be ready to trade the first shot." if fw is not None and fw >= 0.45
+                else "Smoke the long lines before you cross them, and look for close-range fights.",
                 "points": [[top["x"], top["y"]]] if top else [], "side_view": side,
             })
         elif share <= 0.1 and side == "defender":
@@ -214,7 +220,7 @@ def findings(store: Store, team_id: str, map_name: str) -> dict:
                 "title": "Fast executes",
                 "text": f"{len(fast)} of {len(plants)} plants happen in the first 30 s of the round.",
                 "n": len(fast), "of": len(plants),
-                "counter": "Do not over-rotate on early info: keep two players on the site you are not playing until 30 s.",
+                "counter": "Keep stall utility for the first 30 s, and agree on the retake before the round starts.",
             })
 
     # ---- 5. buy rounds

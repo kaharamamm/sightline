@@ -13,7 +13,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from sightline import export
-from sightline.analysis.findings import findings
+from sightline.analysis.findings import COUNTER_SETUP, findings
 from sightline.analysis.operator import operator
 from sightline.analysis.outlines import build_outlines, floor_mask
 from sightline.analysis.setups import setups
@@ -78,6 +78,22 @@ def test_findings(store):
     plants = next(x for x in f["findings"] if x["kind"] == "plants")
     assert (plants["n"], plants["of"]) == (18, 27)
     assert all(x["of"] >= 12 for x in f["findings"])
+
+
+def test_advice_fits_the_side(store):
+    """Their attack is our defence: nobody "commits" against a setup of the attacking team, and the half
+    to build a lead on is the one in which they play their weaker side."""
+    seen = set()
+    for team in (T1, "2", "3"):
+        for f in findings(store, team, "testmap")["findings"]:
+            seen.add((f["kind"], f.get("side")))
+            if f["kind"] == "setup" and f["side"] == "attacker":
+                assert "commit" not in f["counter"]
+            if f["kind"] == "side":
+                ours = "attack" if f["title"] == "Stronger on attack" else "defence"
+                assert f"lead on your {ours} half" in f["counter"]
+    assert ("setup", "defender") in seen
+    assert {side for _, side in COUNTER_SETUP} == {"defender", "attacker"}
 
 
 def change(index, table, where, edit):
