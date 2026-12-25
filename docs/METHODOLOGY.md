@@ -7,6 +7,9 @@
 - **Ability supplement:** one record per ability cast with the caster's interpolated 3D position
   and aim vector. Casts in the buy phase are often missing from the feed itself; they are placed
   into rounds by time.
+- Officials sometimes restart a round. The feed takes the old attempt back and plays the round again; only the
+  attempt that counted is kept. Rounds that ended without a winner are void (the final score does not count them),
+  so they are left out and later rounds keep the number they had in the match.
 - Games rolled back in the feed are dropped. Only games marked valid and finished in the data's
   `meta/games.csv` are kept.
 

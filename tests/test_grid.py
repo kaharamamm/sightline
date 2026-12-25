@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 import zstandard
 
-from sightline.ingest.grid import parse_series
+from sightline.ingest.grid import _void_rounds, parse_series
 
 
 BASE = datetime(2026, 1, 1, tzinfo=timezone.utc)
@@ -146,3 +146,80 @@ def test_parse_series_without_supplement(series, tmp_path):
     feed, _ = series
     assert parse_series(feed)["kept"].casts == []
     assert parse_series(feed, tmp_path / "missing.jsonl.zst")["kept"].casts == []
+
+
+def test_restarted_and_void_rounds_are_not_counted(tmp_path):
+    """Round 1 is restarted after a kill and a won round; round 2 ends without a winner; round 3 is played."""
+    events = []
+
+    def emit(seconds, kind, round_number, **fields):
+        event = {"id": f"{kind}@{seconds}", "type": kind,
+                 "seriesState": {"games": [state("g", round_number)]}, **fields}
+        events.append({"occurredAt": at(seconds), "events": [event]})
+
+    def play(start, number, winner=None):
+        emit(start, "game-started-round", number)
+        emit(start + 10, "round-ended-freezetime", number, includesFullState=True)
+        emit(start + 15, "player-used-ability", number, actor={"id": "a"})
+        emit(start + 20, "player-killed-player", number, actor={"id": "a"}, target={"id": "b"})
+        if winner:
+            emit(start + 30, "team-won-round", number, actor={"id": winner})
+
+    play(0, 1, "alpha")
+    emit(50, "team-!won-round", 1, actor={"id": "alpha"}, revertedEventId="team-won-round@30")
+    emit(50, "player-!killed-player", 1, actor={"id": "a"}, target={"id": "b"},
+         revertedEventId="player-killed-player@20")
+    emit(50, "game-!started-round", 1, actor={"id": "g"}, target={"id": "round-1"},
+         revertedEventId="game-started-round@0")
+    play(100, 1, "beta")
+    play(200, 2)
+    play(300, 3, "alpha")
+    # one kill taken back inside a round that stands
+    emit(320.5, "player-killed-player", 3, actor={"id": "b"}, target={"id": "a"})
+    emit(321, "player-!killed-player", 3, actor={"id": "b"}, target={"id": "a"},
+         revertedEventId="player-killed-player@320.5")
+    feed, supplement = tmp_path / "events_x_grid.jsonl.zst", tmp_path / "x.jsonl.zst"
+    write_jsonl_zst(feed, events)
+    where = {"position": {"x": 1, "y": 2}, "view": {"x": 1, "y": 0}}
+    write_jsonl_zst(supplement, [
+        {"grid_event_id": f"player-used-ability@{t}", "ability": "flash", "interpolated": where} for t in (15, 115, 215, 315)
+    ] + [{"game_id": "g", "occurred_at": at(t), "player_id": "b", "ability": "trap", "interpolated": where}
+         for t in (5, 105, 205, 305)])
+
+    g = parse_series(feed, supplement)["g"]
+    assert [(r["round"], r["winner"], r["t_start"]) for r in g.rounds] == [
+        (1, "beta", timestamp(100)), (2, "alpha", timestamp(300))]
+    assert [(k["round"], k["ts"], k["killer"]) for k in g.kills] == [
+        (1, timestamp(120), "a"), (2, timestamp(320), "a")]
+    assert sorted((c["round"], c["ts"], c["ability"]) for c in g.casts) == [
+        (1, timestamp(105), "trap"), (1, timestamp(115), "flash"),
+        (2, timestamp(305), "trap"), (2, timestamp(315), "flash")]
+    assert set(zip(g.pos["round"], g.pos["ts"])) == {
+        (1, timestamp(t)) for t in (100, 110, 115, 120, 130)} | {
+        (2, timestamp(t)) for t in (300, 310, 315, 320, 320.5, 330)}
+
+
+def played(winners, switch=12):
+    """Rounds of a map from a string: a / b = the winner, - = no winner in the feed."""
+    out = []
+    for i, w in enumerate(winners):
+        sides = ("defender", "attacker") if i < switch else ("attacker", "defender")
+        out.append({"round": i + 1, "teams": {t: {"side": s} for t, s in zip("ab", sides)}}
+                   | ({"winner": w} if w != "-" else {}))
+    return out
+
+
+@pytest.mark.parametrize("winners, switch, void", [
+    ("aaaaaaaaaaaa" "a", 12, set()),                 # 13-0
+    ("aaaaaa-aaaaaa" "a", 13, {7}),                  # a void round
+    ("aaaaab-aaaaaaa" "a", 14, {6, 7}),              # the officials went back to round 6
+    ("aaaaaaaaaaaa" "b-ba", 12, {14}),               # nothing breaks the rules: only the void round goes
+    ("aaaaaaaaaaaa" "bb", 12, set()),                # unfinished map without a void round: left alone
+])
+def test_which_rounds_are_void(winners, switch, void):
+    assert _void_rounds(played(winners, switch)) == void
+
+
+def test_missing_winner_is_filled_in_when_the_score_leaves_one_answer():
+    rounds = played("-baaaaaaaaaa" "aa")             # 12-1 without round 1, so a must have won it
+    assert _void_rounds(rounds) == set() and rounds[0]["winner"] == "a"

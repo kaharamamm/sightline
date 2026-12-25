@@ -290,3 +290,18 @@ def test_cli_exit_codes_and_read_only(sample, tmp_path):
                           "--index", str(tmp_path / "missing")], capture_output=True, text=True)
     assert run.returncode == 1, run.stderr
     assert run.stdout.splitlines()[-1] .startswith("The board cannot run yet")
+
+
+def test_round_stored_twice_is_reported(sample):
+    from sightline.doctor import inspect
+
+    data, index = sample
+    assert checks(inspect(data, index))["rounds"].status == "OK"
+    path = index / "rounds" / "s2.parquet"
+    with path.open("rb") as f:
+        table = pq.ParquetFile(f).read()
+    pq.write_table(pa.concat_tables([table, table.slice(0, 1)]), path)
+    compact(index, log=lambda *_: None)
+    result = inspect(data, index)
+    found = checks(result)["rounds"]
+    assert result.board_ready and found.status == "WARN" and "s2" in found.message and found.fix

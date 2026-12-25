@@ -45,6 +45,19 @@ def _readable(path: Path) -> bool:
         return False
 
 
+def _bad_rounds(index: Path) -> set[str]:
+    """Games with a round that is not stored exactly once per team with one winner."""
+    merged = index / "all" / "rounds.parquet"
+    seen: dict = {}
+    for p in [merged] if merged.exists() else sorted((index / "rounds").glob("*.parquet")):
+        t = pq.read_table(p, columns=["game_id", "round", "won"]).to_pydict()
+        for gid, rnd, won in zip(t["game_id"], t["round"], t["won"]):
+            n = seen.setdefault((gid, rnd), [0, 0])
+            n[0] += 1
+            n[1] += bool(won)
+    return {gid for (gid, _), n in seen.items() if n != [2, 1]}
+
+
 def inspect(data: Path, index: Path) -> Report:
     """Inspect names, Parquet footers and small metadata without changing either path."""
     data, index = Path(data), Path(index)
@@ -110,6 +123,18 @@ def inspect(data: Path, index: Path) -> Report:
                 problems = True
         if not problems:
             add("tables", "OK", f"{len(TABLES)} tables, {len(indexed)} series, merged.")
+        if games and indexed:
+            try:
+                bad_games = _bad_rounds(index)
+                sids = sorted({g["series_id"] for g in games if g["game_id"] in bad_games})
+                if sids:
+                    add("rounds", "WARN", f"{len(bad_games)} map(s) have a round stored twice or without one winner "
+                        f"(series {', '.join(sids[:5])}{', ...' if len(sids) > 5 else ''}). "
+                        "Delete these series from the positions folder, then build again.", build)
+                else:
+                    add("rounds", "OK", "Every round is stored once, with one winner.")
+            except (OSError, ValueError):
+                pass        # an unreadable table is already reported above
         if games and not indexed and not any(c.blocking for c in checks):
             add("indexed", "MISSING", "No indexed series found.", build, True)
         if games and indexed:
