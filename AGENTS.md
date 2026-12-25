@@ -7,6 +7,7 @@ hackathon, Category 1 (submissions close 12-01-2027 22:00 Istanbul time). What i
 ## State (25-12-2026)
 
 - Working: ingest, the five screens, the round viewer, the static demo export.
+- The demo for 18 teams is exported to `../sightline-demo` but not online yet.
 - Next: put the demo online, parser test, keyboard control in the round viewer, CSV export,
   `doctor` command, accessibility pass, `AI_SHOWCASE.md`, demo video.
 

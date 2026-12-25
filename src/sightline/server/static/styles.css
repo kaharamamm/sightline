@@ -117,6 +117,7 @@ select:focus,input:focus{outline:1px solid var(--opp);outline-offset:0}
 .self table.t tr.hl td{background:rgba(77,168,232,.06)}
 .refs{max-height:260px;overflow:auto;margin-top:8px}
 .refs .row{padding:5px 0;font-size:12px}
+.refs .ev{white-space:nowrap}
 .lift{font:11px var(--mono);padding:2px 6px;border-radius:3px}
 .lift.up{color:#F6C68E;background:var(--opp-soft)}
 .lift.same{color:var(--muted);background:var(--panel-2)}
