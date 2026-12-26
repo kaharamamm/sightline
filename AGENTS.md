@@ -28,6 +28,8 @@ hackathon, Category 1 (submissions close 12-01-2027 22:00 Istanbul time). What i
   25-12-2026. On YouTube since 26-12-2026: https://youtu.be/DunuW9xAaxU
 - The repository is public since 26-12-2026.
 - Submitted on Devpost on 26-12-2026: https://devpost.com/software/sightline-hpze85 (editable until 12-01-2027 22:00 Istanbul time).
+- Version 1.0.0 released on GitHub on 26-12-2026. A new version: raise it in `pyproject.toml`, `uv lock`, `uv sync`, write the demo's
+  `index.html` again, publish the demo, then the GitHub release.
 - Next: keep the demo online until judging ends (04-02-2027); then take the match data offline, as the data licence allows no use after the hackathon.
 
 ## Rules

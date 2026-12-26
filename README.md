@@ -10,7 +10,7 @@
 
 **Try it:** [sightline-scout.pages.dev](https://sightline-scout.pages.dev/). Nothing to install, 18 teams, no round replays.  
 **Watch it:** [the demo video](https://youtu.be/DunuW9xAaxU) (2:11).  
-**Everything, on your own computer:** [Run it](#run-it).
+**Everything, on your own computer:** [Run it](#run-it). Newest version: [1.0.0](https://github.com/kaharamamm/sightline/releases/latest).
 
 Built for the Cloud9 x JetBrains "Sky's The Limit" hackathon (Category 1, VALORANT and Game Changers;
 [submitted on 26-12-2026](https://devpost.com/software/sightline-hpze85)) on official GRID match
