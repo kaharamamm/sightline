@@ -8,7 +8,8 @@
 
 ![The Utility screen: where Evil Geniuses put their traps on Pearl defence, with the rounds behind each spot](docs/media/sightline-utility.jpg)
 
-**Try it:** [sightline-scout.pages.dev](https://sightline-scout.pages.dev/). Nothing to install, 18 teams, no round replays.
+**Try it:** [sightline-scout.pages.dev](https://sightline-scout.pages.dev/). Nothing to install, 18 teams, no round replays.  
+**Watch it:** [the demo video](https://youtu.be/DunuW9xAaxU) (2:11).  
 **Everything, on your own computer:** [Run it](#run-it).
 
 Built for the Cloud9 x JetBrains "Sky's The Limit" hackathon (Category 1, VALORANT and Game Changers) on official GRID match

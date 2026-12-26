@@ -5,6 +5,8 @@ what each tool did, what went wrong, and what had to be changed before the work 
 
 ![The board Junie helped to build: the Utility screen](docs/media/sightline-utility.jpg)
 
+The finished board in two minutes: [demo video](https://youtu.be/DunuW9xAaxU).
+
 ## The short version
 
 - **Seven building tasks went to Junie.** All seven are in the product. Junie wrote each one, then its diff was reviewed,

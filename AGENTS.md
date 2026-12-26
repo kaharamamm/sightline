@@ -25,10 +25,9 @@ hackathon, Category 1 (submissions close 12-01-2027 22:00 Istanbul time). What i
 - About (button under the team selector): version, maker, licence, data owners and the notice Riot's policy asks for. The README
   pictures in `docs/media/` come from the running board; take them again when a screen changes.
 - The demo video (2:11, English narration) is made outside this repository; the owner approved its voice and pictures on
-  25-12-2026. It is not on YouTube yet.
+  25-12-2026. On YouTube since 26-12-2026: https://youtu.be/DunuW9xAaxU
 - The repository is public since 26-12-2026.
-- Next: video on YouTube (the owner uploads), Devpost
-  entry (the owner submits).
+- Next: the Devpost entry (the owner submits).
 
 ## Rules
 
