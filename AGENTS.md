@@ -13,7 +13,7 @@ hackathon, Category 1 (submissions close 12-01-2027 22:00 Istanbul time). What i
   not settled that the data licence allows them on a public page). It must stay online until judging ends, 04-02-2027.
 - The board works with the keyboard, names its maps and controls for screen readers, and works in small windows (map and
   list side by side down to 861 px, one scrolling column below that, phones included). The online demo has the screens
-  and numbers of commit a51fa1f (published 26-12-2026).
+  and numbers of commit a51fa1f, shown as version 1.0.0 (published 26-12-2026).
 - The numbers were corrected on 25-12-2026: restarted, void and replayed rounds are left out when the index is built, and
   Operator holds stop at the holder's death. An index built before commit 443f1a6 must be rebuilt (`sightline doctor` says
   so).
