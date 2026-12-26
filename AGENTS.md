@@ -26,7 +26,8 @@ hackathon, Category 1 (submissions close 12-01-2027 22:00 Istanbul time). What i
   pictures in `docs/media/` come from the running board; take them again when a screen changes.
 - The demo video (2:11, English narration) is made outside this repository; the owner approved its voice and pictures on
   25-12-2026. It is not on YouTube yet.
-- Next: make the repository public (owner's yes), video on YouTube (the owner uploads), Devpost
+- The repository is public since 26-12-2026.
+- Next: video on YouTube (the owner uploads), Devpost
   entry (the owner submits).
 
 ## Rules
