@@ -12,7 +12,8 @@
 **Watch it:** [the demo video](https://youtu.be/DunuW9xAaxU) (2:11).  
 **Everything, on your own computer:** [Run it](#run-it).
 
-Built for the Cloud9 x JetBrains "Sky's The Limit" hackathon (Category 1, VALORANT and Game Changers) on official GRID match
+Built for the Cloud9 x JetBrains "Sky's The Limit" hackathon (Category 1, VALORANT and Game Changers;
+[submitted on 26-12-2026](https://devpost.com/software/sightline-hpze85)) on official GRID match
 data: 1,983 maps, 40,578 rounds. How AI helped to build it: [AI_SHOWCASE.md](AI_SHOWCASE.md).
 
 ## One habit, in seven seconds
