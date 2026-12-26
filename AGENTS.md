@@ -4,7 +4,7 @@ A local scouting board for VALORANT coaches, built for the Cloud9 x JetBrains "S
 hackathon, Category 1 (submissions close 12-01-2027 22:00 Istanbul time). What it does:
 [README.md](README.md). How the numbers are made: [docs/METHODOLOGY.md](docs/METHODOLOGY.md).
 
-## State (25-12-2026)
+## State (26-12-2026)
 
 - Working: ingest, the five screens, the round viewer with keyboard control, local Utility setup CSV export,
   the static demo export, `sightline doctor` (read-only checks of the data and index), tests for all of these
@@ -20,10 +20,13 @@ hackathon, Category 1 (submissions close 12-01-2027 22:00 Istanbul time). What i
 - Utility and Operator have filters by buy type, agent, player, composition, patch and recent maps, plus single ability
   (Utility) and Odin (Operator). The demo has an answer for each filter alone (opening window only on Utility); a full
   export takes about half an hour.
-- `AI_SHOWCASE.md` (the bonus prize entry) is a draft: only things that really happened go in it.
+- `AI_SHOWCASE.md` (the bonus prize entry) is finished: only things that really happened go in it. The rules ask for the
+  JetBrains tools only, so it does not name the other coding agent (owner, 26-12-2026).
+- About (button under the team selector): version, maker, licence, data owners and the notice Riot's policy asks for. The README
+  pictures in `docs/media/` come from the running board; take them again when a screen changes.
 - The demo video (2:11, English narration) is made outside this repository; the owner approved its voice and pictures on
   25-12-2026. It is not on YouTube yet.
-- Next: finish `AI_SHOWCASE.md`, make the repository public (owner's yes), video on YouTube (the owner uploads), Devpost
+- Next: make the repository public (owner's yes), video on YouTube (the owner uploads), Devpost
   entry (the owner submits).
 
 ## Rules

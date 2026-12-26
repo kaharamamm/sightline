@@ -7,16 +7,14 @@ import re
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from ..analysis.findings import _sites, findings
 from ..analysis.operator import operator, spawns
 from ..analysis.setups import setups
 from ..analysis.store import Store
-from . import queries
-
-STATIC = Path(__file__).parent / "static"
+from . import STATIC, front_page, queries
 
 
 def setups_csv(result: dict) -> str:
@@ -142,7 +140,7 @@ def create_app(index: Path) -> FastAPI:
 
     @app.get("/")
     def index_page():
-        return FileResponse(STATIC / "index.html")
+        return HTMLResponse(front_page())
 
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
     return app

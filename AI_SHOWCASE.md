@@ -3,12 +3,14 @@
 Sightline is a scouting board for VALORANT coaches. It was built with PyCharm, JetBrains Air and Junie. This page says
 what each tool did, what went wrong, and what had to be changed before the work went in.
 
+![The board Junie helped to build: the Utility screen](docs/media/sightline-utility.jpg)
+
 ## The short version
 
 - **Seven building tasks went to Junie.** All seven are in the product. Junie wrote each one, then its diff was reviewed,
   tested against real matches and corrected before it was committed.
 - **Two went in unchanged, five needed changes in review.** One of the five was sent back for a second round.
-- **Then the roles were swapped:** in a seventh task Junie reviewed the analysis code it had not written. It needed about
+- **Once, the roles were swapped:** in task 7 Junie reviewed the analysis code it had not written. It needed about
   four minutes, made 16 points, and 11 of them led to a change.
 - **The first five building tasks run from the command line took Junie about 31 minutes in total**, and the test suite grew
   from 18 to 53 tests in that time.

@@ -23,9 +23,8 @@ from .analysis.findings import _sites, findings
 from .analysis.operator import HOLD_RADIUS, operator, spawns
 from .analysis.setups import WINDOWS, cluster, setups
 from .analysis.store import ROUND_TYPES, Store
-from .server import queries
+from .server import STATIC, front_page, queries
 
-STATIC = Path(__file__).parent / "server" / "static"
 MARKER = "sightline-demo.json"          # says "this folder is ours to overwrite"
 SIDES = ("defender", "attacker")
 BOARD_CATS = ("placeable", "recon", "smoke", "stall", "flash")
@@ -191,7 +190,7 @@ def _prepare(out: Path) -> None:
 
 
 def _page(teams: int) -> str:
-    html = (STATIC / "index.html").read_text(encoding="utf-8").replace('"/static/', '"static/')
+    html = front_page().replace('"/static/', '"static/')
     head = '<meta name="robots" content="noindex">\n<meta name="sightline-data" content="data">\n</head>'
     note = (f'<div class="credit">Demo with {teams} teams. Event data © GRID eSports GmbH and Riot Games, Inc.; '
             'ability data © Cloud9 Esports, Inc. Not endorsed by Riot Games.</div>\n  </nav>')

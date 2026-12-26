@@ -644,6 +644,10 @@ async function init() {
   $("#team").value = state.team;
   $("#team").onchange = e => setState({ team: e.target.value, map: "", sel: 0, ...Object.fromEntries(FILTER_KEYS.map(k => [k, ""])) });
   document.querySelectorAll(".nav [data-view]").forEach(a => a.onclick = () => setState({ view: a.dataset.view, sel: 0 }));
+  const about = $("#about");
+  if (DEMO) $("#aboutdata").textContent = "This demo keeps nothing about you.";
+  $("#aboutbtn").onclick = () => about.showModal();
+  about.onclick = e => { if (e.target === about) about.close(); };   // a click beside the box
   window.addEventListener("hashchange", () => {
     Object.assign(state, Object.fromEntries(new URLSearchParams(location.hash.slice(1))));
     state.sel = +state.sel || 0;

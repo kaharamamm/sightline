@@ -19,10 +19,24 @@
     <button type="button" data-view="card">Print card</button>
     <div class="sep"></div>
     <div class="vs">Team<select id="team" aria-label="Team"></select><div id="teaminfo" style="margin-top:6px"></div></div>
+    <button type="button" class="aboutbtn" id="aboutbtn" aria-haspopup="dialog">About</button>
   </nav>
   <main class="main" id="main"></main>
 </div></div>
 <div class="tip" id="tip"></div>
+<dialog class="about" id="about" aria-labelledby="abouttitle">
+  <div class="bar"><div class="brand"><i></i><span id="abouttitle">SIGHTLINE</span></div><span class="ev">__VERSION__</span><span class="sp"></span>
+    <form method="dialog"><button class="btn">Close</button></form></div>
+  <p>A scouting board for VALORANT coaches: what a team does again and again, on the map, with the rounds behind every number.</p>
+  <dl>
+    <dt>Made by</dt><dd>Ahmet Kadir Zengin, <a href="https://mcvcgames.com" target="_blank" rel="noopener">MCVC Games</a></dd>
+    <dt>Licence</dt><dd>MIT: free to use, change and share. <a href="/static/LICENSE.txt" target="_blank">Read the licence</a></dd>
+    <dt>Built on</dt><dd>DuckDB, Apache Arrow, NumPy, SciPy, contourpy, FastAPI, Uvicorn, orjson, zstandard and psutil, each under its own open-source licence. Typeface: IBM Plex (SIL Open Font License), loaded from Google Fonts.</dd>
+    <dt>Match data</dt><dd>Event data © GRID eSports GmbH and Riot Games, Inc.; ability data © Cloud9 Esports, Inc. Licensed for the Cloud9 x JetBrains hackathon only and not part of this software.</dd>
+    <dt>Your computer</dt><dd id="aboutdata">The index and everything you look at stay on this computer.</dd>
+  </dl>
+  <p class="legal">Sightline isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.</p>
+</dialog>
 <script type="module" src="/static/app.js"></script>
 </body>
 </html>

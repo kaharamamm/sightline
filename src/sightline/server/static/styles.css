@@ -135,6 +135,16 @@ select,input{font:13px var(--sans);background:var(--panel-2);color:var(--text);b
 .minis .mini svg{width:100%;height:auto;overflow:visible}
 .vs select{width:100%;margin-top:4px}
 .nav .credit{font-size:11px;line-height:1.45;color:var(--muted);padding:12px 10px 0}
+.nav .aboutbtn{font-size:12px;margin-top:8px}
+.about{width:min(620px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;background:var(--bg);color:var(--text);border:1px solid var(--line-2);border-radius:var(--r);padding:20px 24px 24px}
+.about::backdrop{background:rgba(6,9,11,.78)}
+.about .brand{margin:0;padding:0}
+.about p{margin:14px 0}
+.about dl{display:grid;grid-template-columns:110px minmax(0,1fr);gap:10px 16px;margin:0;border-top:1px solid var(--line);padding-top:16px;font-size:14px}
+.about dt{color:var(--muted)}
+.about dd{margin:0}
+.about a{color:var(--text);text-underline-offset:3px}
+.about .legal{font-size:12px;color:var(--muted);margin:18px 0 0}
 .minis{grid-template-columns:1fr 1fr;align-content:start}
 .lift{display:inline-block;white-space:nowrap;margin-top:2px}
 .paper{color-scheme:light;max-width:1180px;border-radius:var(--r)}
@@ -190,6 +200,7 @@ select,input{font:13px var(--sans);background:var(--panel-2);color:var(--text);b
   .nav button{padding:8px 10px}
   .nav .sep{display:none}
   .nav .vs{margin:0;padding:6px 16px 0;flex:1 1 100%}
+  .nav .aboutbtn{order:1;margin:0 6px 10px}
   .nav .credit{order:2;flex:1 1 100%;padding:0 16px 16px}
   .main{flex:1 1 100%;min-width:0;overflow:visible}
   .work{display:flex;flex-direction:column;align-items:stretch;flex:none}

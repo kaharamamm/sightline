@@ -434,6 +434,7 @@ def test_export_demo_has_results_but_no_event_data(index, tmp_path, monkeypatch)
 
     page = (out / "index.html").read_text(encoding="utf-8")
     assert 'name="sightline-data"' in page and '"/static/' not in page and "GRID eSports GmbH" in page
+    assert "isn't endorsed by Riot Games" in page and "__VERSION__" not in page and (out / "static" / "LICENSE.txt").exists()
     assert (out / "404.html").exists() and "noindex" in (out / "_headers").read_text(encoding="utf-8")
     board = json.loads((out / "data" / T1 / "testmap" / "defender-setup.json").read_text(encoding="utf-8"))
     top = board["placeable|"]["setups"][0]
