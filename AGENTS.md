@@ -27,7 +27,8 @@ hackathon, Category 1 (submissions close 12-01-2027 22:00 Istanbul time). What i
 - The demo video (2:11, English narration) is made outside this repository; the owner approved its voice and pictures on
   25-12-2026. On YouTube since 26-12-2026: https://youtu.be/DunuW9xAaxU
 - The repository is public since 26-12-2026.
-- Next: the Devpost entry (the owner submits).
+- Submitted on Devpost on 26-12-2026: https://devpost.com/software/sightline-hpze85 (editable until 12-01-2027 22:00 Istanbul time).
+- Next: keep the demo online until judging ends (04-02-2027); then take the match data offline, as the data licence allows no use after the hackathon.
 
 ## Rules
 
